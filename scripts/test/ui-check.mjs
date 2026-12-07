@@ -768,18 +768,52 @@ try {
     (await evaluate(`document.documentElement.dataset.theme`)) === 'dark'
   );
 
-  // Four palettes, each a full set of tokens rather than a filter.
+  // Six themes, each a full set of tokens rather than a filter.
   const paperOf = `getComputedStyle(document.documentElement).getPropertyValue('--ink-paper').trim()`;
   const palette = {};
-  for (const id of ['sepia', 'slate', 'dark']) {
+  for (const id of ['sepia', 'slate', 'dark', 'ink', 'mono']) {
     await evaluate(`document.querySelector('#setTheme [data-theme="${id}"]')?.click()`);
     await sleep(250);
     palette[id] = await evaluate(paperOf);
   }
   check(
     'each theme paints its own paper colour',
-    palette.sepia === '#faf3e4' && palette.slate === '#f6f8fa' && palette.dark === '#1e1e23',
+    palette.sepia === '#faf3e4' &&
+      palette.slate === '#f6f8fa' &&
+      palette.dark === '#1e1e23' &&
+      palette.ink === '#f7f4ec' &&
+      palette.mono === '#fcfcfb',
     JSON.stringify(palette)
+  );
+
+  // More than a palette: the body face, the alignment of the top heading and
+  // the first-line indent of a paragraph all follow the theme.
+  const lookOf = `(() => {
+    const h1 = document.querySelector('.ink-h1');
+    const para = [...document.querySelectorAll('.cm-line')].find((el) =>
+      el.classList.contains('ink-para-first')
+    );
+    return {
+      body: getComputedStyle(document.querySelector('.cm-scroller')).fontFamily.split(',')[0],
+      h1Align: h1 ? getComputedStyle(h1).textAlign : '',
+      indent: para ? getComputedStyle(para).textIndent : '',
+    };
+  })()`;
+  const looks = {};
+  for (const id of ['light', 'sepia', 'slate', 'mono']) {
+    await evaluate(`document.querySelector('#setTheme [data-theme="${id}"]')?.click()`);
+    await sleep(250);
+    looks[id] = await evaluate(lookOf);
+  }
+  check(
+    'themes differ in typography, not only in colour',
+    looks.light.body !== looks.slate.body &&
+      looks.light.body !== looks.mono.body &&
+      looks.light.h1Align === 'left' &&
+      looks.sepia.h1Align === 'center' &&
+      looks.light.indent === '0px' &&
+      looks.sepia.indent === '38px',
+    JSON.stringify(looks)
   );
   await evaluate(`document.querySelector('#themeSepia')?.click()`);
   await sleep(300);

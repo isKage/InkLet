@@ -107,7 +107,26 @@ const linkClicks = EditorView.domEventHandlers({
   },
 });
 
-const BULLETS = ['•', '◦', '▪'] as const;
+/**
+ * Width of the box a bullet sits in: the dot is centred in it and the item's
+ * text follows right after, the way Typora sets a list. The hanging indent uses
+ * the same length, so it lives here next to the widget.
+ */
+const BULLET_BOX = '0.95em';
+/** The checkbox box of a task item, which stands in for the bullet. */
+const TASK_BOX = 'calc(var(--ink-editor-size, 16.5px) * 1.3)';
+/**
+ * Width of an ordered marker: one `ch` per digit (the number is tabular), then
+ * room for the dot and for the gap to the text, which is the box's own padding
+ * (see `.ink-list-number`). Counting in `ch` keeps `10.` inside its box in any
+ * face — a fixed number of `em` let a wide digit push the dot onto a new line.
+ */
+const orderedBox = (mark: string): string => `calc(${mark.length - 1}ch + 1.1em)`;
+
+/** One space after a marker is layout, not source: fold it into the widget. */
+function gapAfter(doc: Text, at: number): number {
+  return doc.sliceString(at, Math.min(at + 1, doc.length)) === ' ' ? 1 : 0;
+}
 
 /**
  * Whether a construct shows its source because the selection touches it.
@@ -169,11 +188,11 @@ export function blockIsComplete(parsed: ParsedDocument, node: SyntaxNode): boole
 }
 
 /**
- * Line numbers of the first line of every paragraph that is not the document's
- * own first line. Paragraphs nested in lists, quotes or tables are excluded:
+ * Line numbers of the first line of every paragraph, the document's own first
+ * line included. Paragraphs nested in lists, quotes or tables are excluded:
  * those already carry their own layout.
  */
-export function paragraphStartLines(parsed: ParsedDocument, doc: Text): number[] {
+export function paragraphFirstLines(parsed: ParsedDocument, doc: Text): number[] {
   const lines: number[] = [];
   parsed.tree.iterate({
     enter(ref) {
@@ -189,15 +208,22 @@ export function paragraphStartLines(parsed: ParsedDocument, doc: Text): number[]
         }
       }
       if (nested) return false;
-      const line = doc.lineAt(Math.min(ref.node.from, doc.length));
-      if (line.number > 1) lines.push(line.number);
+      lines.push(doc.lineAt(Math.min(ref.node.from, doc.length)).number);
       return false;
     },
   });
   return lines;
 }
 
-/** Nesting depth of a list mark, used to pick a bullet glyph. */
+/**
+ * The same, without the document's own first line: those paragraphs earn the
+ * extra space that marks a break.
+ */
+export function paragraphStartLines(parsed: ParsedDocument, doc: Text): number[] {
+  return paragraphFirstLines(parsed, doc).filter((line) => line > 1);
+}
+
+/** Nesting depth of a list mark, used to pick the bullet's shape. */
 function listDepth(node: SyntaxNode): number {
   let depth = 0;
   for (let parent = node.parent; parent; parent = parent.parent) {
@@ -352,8 +378,8 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
     blockRanges.some((range) => pos >= range.from && pos < range.to);
   /** Line numbers that start with a list marker, for the hanging-indent pass. */
   const markerLines = new Set<number>();
-  /** Marker width (em) per list item, so continuation lines align with its text. */
-  const markerBox = new Map<number, number>();
+  /** Marker width per list item, so continuation lines align with its text. */
+  const markerBox = new Map<number, string>();
   /** Lines that already carry their own vertical space. */
   const headingLines = new Set<number>();
   let sawList = false;
@@ -442,23 +468,29 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
         case 'ListMark': {
           sawList = true;
           markerLines.add(doc.lineAt(node.from).number);
-          if (node.parent) markerBox.set(node.parent.from, node.parent.parent?.name === 'OrderedList' ? 1.3 : 0.7);
+          const item = node.parent;
+          const ordered = item?.parent?.name === 'OrderedList';
+          const mark = slice(node.from, node.to);
+          // A task item shows its checkbox where the bullet would be.
+          const task = item?.getChild('Task') != null;
+          const box = task ? TASK_BOX : ordered ? orderedBox(mark) : BULLET_BOX;
+          if (item) markerBox.set(item.from, box);
           // The raw `- `/`1. ` stays on screen while the item is being written.
           if (onMarkerLine(node.from, node.to)) {
             markMarkup(node.from, node.to);
             return false;
           }
-          const item = node.parent;
-          const ordered = item?.parent?.name === 'OrderedList';
-          const text = ordered
-            ? slice(node.from, node.to).trim()
-            : (BULLETS[listDepth(node) % BULLETS.length] as string);
-          decorations.push(
-            Decoration.replace({ widget: new ListMarkWidget(text, ordered) }).range(
-              node.from,
-              node.to
-            )
-          );
+          const marker = task
+            ? Decoration.replace({})
+            : Decoration.replace({
+                widget: new ListMarkWidget(
+                  ordered ? mark.trim() : '',
+                  ordered,
+                  listDepth(node) % 3,
+                  box
+                ),
+              });
+          decorations.push(marker.range(node.from, node.to + gapAfter(doc, node.to)));
           return false;
         }
 
@@ -478,7 +510,10 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
           }
           const checked = /\[[xX]\]/.test(slice(node.from, node.to));
           decorations.push(
-            Decoration.replace({ widget: new TaskMarkerWidget(checked) }).range(node.from, node.to)
+            Decoration.replace({ widget: new TaskMarkerWidget(checked, TASK_BOX) }).range(
+              node.from,
+              node.to + gapAfter(doc, node.to)
+            )
           );
           return false;
         }
@@ -662,13 +697,16 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
         const line = doc.lineAt(node.from);
         headingLines.add(line.number);
         decorations.push(Decoration.line({ class: `ink-h${level}` }).range(line.from));
-        if (level === 2) {
+        if (level === 1 || level === 2) {
           // A bottom rule as wide as the text, not as wide as the column: an
           // inline mark draws under the words only, and follows them across a
-          // wrapped heading.
+          // wrapped heading. Whether it shows at all is the theme's call.
           const headerMark = [...childrenOf(node)].find((child) => child.name === 'HeaderMark');
           decorations.push(
-            Decoration.mark({ class: 'ink-h2-rule' }).range(headerMark ? headerMark.to : node.from, node.to)
+            Decoration.mark({ class: `ink-h${level}-rule` }).range(
+              headerMark ? headerMark.to : node.from,
+              node.to
+            )
           );
         }
         return undefined;
@@ -705,22 +743,34 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
   // soft-wrapped ones) start at the same column. Without this, a multi-line item
   // wrapped back under the bullet.
   if (sawList) {
-    // One step = 2 characters of the body font; the marker box is the bullet
-    // plus roughly one space, so text resumes one space after the dot.
-    const STEP = '2ch';
+    // One step per nesting level; the marker box then holds the dot, centred,
+    // and the item's text resumes right after it.
+    const STEP = '1em';
     const markerBoxFor = (item: SyntaxNode | null): string =>
-      item && markerBox.get(item.from) ? `${markerBox.get(item.from)}em` : '0.7em';
+      (item && markerBox.get(item.from)) || BULLET_BOX;
     for (let n = 1; n <= doc.lines; n += 1) {
       const line = doc.line(n);
       const text = line.text;
+      // Skip what stands between the line's start and its content: indentation
+      // and the `>` of a comment block (a list inside one). The `>` itself is
+      // already hidden by its own decoration, so hiding starts after the last.
       let lead = 0;
-      while (lead < text.length && (text[lead] === ' ' || text[lead] === '\t')) lead += 1;
+      let hidden = 0;
+      while (lead < text.length && (text[lead] === ' ' || text[lead] === '\t' || text[lead] === '>')) {
+        if (text[lead] === '>') hidden = lead + 1;
+        lead += 1;
+      }
       if (lead >= text.length) continue;
 
       const start = line.from + lead;
       let depth = -1;
       let skip = false;
+      let inComment = false;
       let item: SyntaxNode | null = null;
+      // The list item a comment block sits in, if any: `> - item` has none,
+      // `- item` / `  > note` has one.
+      let outerItem: SyntaxNode | null = null;
+      let outerDepth = 0;
       for (
         let current: SyntaxNode | null = parsed.tree.resolveInner(start, 1);
         current;
@@ -729,7 +779,12 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
         if (current.name === 'ListItem') {
           if (!item) item = current;
           depth += 1;
+          if (inComment) {
+            outerDepth += 1;
+            if (!outerItem) outerItem = current;
+          }
         }
+        if (current.name === 'Blockquote') inComment = true;
         if (
           current.name === 'FencedCode' ||
           current.name === 'CodeBlock' ||
@@ -750,17 +805,26 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
         continue;
       }
       const box = markerBoxFor(item);
-      // Indent two characters past the normal text margin, then the marker, then
-      // roughly one space before the item text.
-      const padding = `calc(var(--ink-line-pad, 28px) + ${depth + 1} * ${STEP} + ${box})`;
-      if (lead > 0) hide(line.from, start);
+      // Indent one step past the normal text margin per level, then the marker
+      // box, so the text of every line of the item shares one column.
+      const steps = (count: number): string => `${count} * ${STEP}`;
+      const indent = `${steps(depth + 1)} + ${box}`;
+      // A comment block draws its box with the line's own margins (see
+      // `.ink-comment`). A list inside one therefore indents from the box's
+      // inner edge; a comment inside a list item starts at the item's text and
+      // any list within it is indented inside the box.
+      const style = !inComment
+        ? `padding-left:calc(var(--ink-line-pad, 28px) + ${indent})`
+        : outerItem
+          ? `margin-left:calc(var(--ink-line-pad, 28px) + ${steps(outerDepth)} + ${markerBoxFor(outerItem)});` +
+            `padding-left:calc(var(--ink-quote-pad-x, 12px) + ${steps(depth + 1 - outerDepth)} + ${box})`
+          : `padding-left:calc(var(--ink-quote-pad-x, 12px) + ${indent})`;
+      if (lead > hidden) hide(line.from + hidden, start);
       decorations.push(
         Decoration.line({
           class: classes.join(' '),
           attributes: {
-            style: markerLines.has(n)
-              ? `padding-left:${padding};text-indent:-${box}`
-              : `padding-left:${padding}`,
+            style: markerLines.has(n) ? `${style};text-indent:calc(-1 * (${box}))` : style,
           },
         }).range(line.from)
       );
@@ -773,12 +837,21 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
   // barely more than the leading inside a paragraph, which is why the paragraph
   // gap setting looked inert. Marking the first line of every real paragraph
   // lets the theme add the extra space exactly once per break, so text inside a
-  // paragraph stays tight while paragraphs sit clearly apart.
-  for (const n of paragraphStartLines(parsed, doc)) {
-    if (framedLines.has(n) || headingLines.has(n) || markerLines.has(n)) continue;
-    const at = doc.line(n).from;
-    if (insideBlock(at)) continue;
-    decorations.push(Decoration.line({ class: 'ink-para-start' }).range(at));
+  // paragraph stays tight while paragraphs sit clearly apart. Every paragraph's
+  // first line is marked as such as well: that is where a theme with a
+  // first-line indent (newspaper, ink) applies it.
+  const paragraphClasses = new Map<number, string[]>();
+  const markParagraph = (n: number, className: string): void => {
+    if (framedLines.has(n) || headingLines.has(n) || markerLines.has(n)) return;
+    if (insideBlock(doc.line(n).from)) return;
+    const classes = paragraphClasses.get(n);
+    if (classes) classes.push(className);
+    else paragraphClasses.set(n, [className]);
+  };
+  for (const n of paragraphFirstLines(parsed, doc)) markParagraph(n, 'ink-para-first');
+  for (const n of paragraphStartLines(parsed, doc)) markParagraph(n, 'ink-para-start');
+  for (const [n, classes] of paragraphClasses) {
+    decorations.push(Decoration.line({ class: classes.join(' ') }).range(doc.line(n).from));
   }
 
   return Decoration.set(decorations, true);

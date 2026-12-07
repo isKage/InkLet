@@ -1,26 +1,49 @@
 /* InkLet — application chrome.
  *
  * The document itself is rendered by the CodeMirror live-preview theme in
- * `@inklet/editor-ui`; this file only owns the shell (title bar, sidebar, tabs,
- * status bar) plus the shared colour tokens the editor theme reads.
+ * `@inklet/editor-ui`; this file owns the shell (title bar, sidebar, tabs,
+ * status bar, dialogs) plus every token the editor theme reads.
  *
  * Theme is explicit: `data-theme` on <html>, light by default. The OS
  * preference is intentionally ignored so the app always opens the same way.
+ *
+ * A theme is more than a palette. Besides colours it decides the body and
+ * heading faces, the size ladder and rules of the headings, whether paragraphs
+ * are indented, the shape of a bullet, and how quotes, code, tables and rules
+ * are drawn — which is what makes the six below read as different styles rather
+ * than one style in six colours. The four original themes keep their ids (and
+ * their paper colours); `ink` and `mono` were added later.
  */
 
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
 
+  /* ---- palette: chrome ---- */
   --ink-fg: #1b1b1f;
   --ink-muted: #64646f;
   --ink-line: #e2e2e8;
+  --ink-hairline: rgba(20, 20, 30, 0.08);
+  --ink-border: rgba(20, 20, 30, 0.14);
   --ink-hover: rgba(20, 20, 30, 0.05);
+  --ink-active: rgba(20, 20, 30, 0.09);
   --ink-chrome: #f5f5f8;
+  --ink-chrome-2: rgba(20, 20, 30, 0.06);
   --ink-paper: #ffffff;
   --ink-source: #fbfbfd;
+  --ink-elevated: #ffffff;
+  --ink-popover: rgba(252, 252, 254, 0.94);
+  --ink-control: #ffffff;
+  --ink-control-hover: #f6f6f9;
+  --ink-control-active: #ececf0;
   --ink-accent: #a8792f;
+  --ink-accent-strong: #8f6420;
+  --ink-accent-soft: rgba(168, 121, 47, 0.14);
+  --ink-highlight: #8f6420;
+  --ink-on-highlight: #ffffff;
+  --ink-ring: rgba(168, 121, 47, 0.45);
   --ink-link: #1556a3;
+  --ink-link-underline: rgba(21, 86, 163, 0.4);
   --ink-bad: #b3261e;
   --ink-good: #17703a;
   --ink-src-bg: rgba(168, 121, 47, 0.1);
@@ -28,7 +51,12 @@
   --ink-code-bg: #f3f3f6;
   /* Markup that stays visible while its line is edited (`#`, `-`, `[ ]`). */
   --ink-mark: #7f96b8;
-  /* Syntax highlighting inside code blocks (light values match the PDF). */
+  --ink-backdrop: rgba(20, 20, 30, 0.28);
+  --ink-shadow-1: 0 1px 1px rgba(20, 20, 30, 0.08);
+  --ink-shadow-2: 0 12px 32px rgba(20, 20, 30, 0.18), 0 2px 8px rgba(20, 20, 30, 0.08);
+  --ink-shadow-3: 0 28px 70px rgba(20, 20, 30, 0.28), 0 6px 18px rgba(20, 20, 30, 0.12);
+
+  /* ---- palette: syntax highlighting inside code blocks (light values match the PDF) ---- */
   --hl-comment: #7b8794;
   --hl-keyword: #8a3fa8;
   --hl-literal: #a15c00;
@@ -39,78 +67,267 @@
   --hl-meta: #6b6b76;
   --hl-plain: #3a3a44;
 
+  /* ---- typography ---- */
   --ink-serif: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", Georgia, serif;
   --ink-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  --ink-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --ink-editor-size: 19px;
   --ink-editor-leading: 1.9;
+
+  /* ---- document: light is the academic style — a serif page, bold serif
+     headings, a hairline under the second level, nothing else. ---- */
+  --ink-body-font: var(--ink-serif);
+  --ink-heading-font: var(--ink-serif);
+  --ink-mono-font: var(--ink-mono);
+  --ink-heading-weight: 700;
+  --ink-heading-tracking: 0;
+  --ink-h1-size: 1.6em;
+  --ink-h2-size: 1.3em;
+  --ink-h3-size: 1.12em;
+  --ink-h4-size: 1em;
+  --ink-h5-size: 0.94em;
+  --ink-h6-size: 0.88em;
+  --ink-h1-align: left;
+  --ink-h1-rule: none;
+  --ink-h2-rule: 1px solid var(--ink-line);
+  --ink-para-indent: 0;
+  --ink-strong-weight: 700;
+  --ink-bullet: #5a5a66;
+  --ink-bullet-size: 0.3em;
+  --ink-bullet-radius: 50%;
+  --ink-bullet-rise: 0.2em;
+  --ink-list-number: var(--ink-fg);
+  --ink-task: var(--ink-accent);
+  --ink-task-on: #ffffff;
+  --ink-task-radius: 0.2em;
+  --ink-quote-bg: var(--ink-code-bg);
+  --ink-quote-bar: transparent;
+  --ink-quote-bar-w: 3px;
+  --ink-quote-pad-x: 14px;
+  --ink-quote-pad-y: 9px;
+  --ink-quote-radius: 8px;
+  --ink-quote-style: normal;
+  --ink-quote-color: inherit;
+  --ink-code-radius: 8px;
+  --ink-code-border: 1px solid transparent;
+  --ink-code-shadow: none;
+  --ink-inline-code-bg: var(--ink-code-bg);
+  --ink-inline-code-color: inherit;
+  --ink-inline-code-radius: 4px;
+  --ink-link-decoration: underline;
+  --ink-hr: 1px solid var(--ink-line);
+  --ink-hr-margin: 1.6em;
+  --ink-image-radius: 6px;
+  --ink-table-font: var(--ink-sans);
+  --ink-table-top: 1px solid var(--ink-line);
+  --ink-table-bottom: 1px solid var(--ink-line);
+  --ink-table-side: 1px solid var(--ink-line);
+  --ink-table-row: 1px solid var(--ink-line);
+  --ink-table-col: 1px solid var(--ink-line);
+  --ink-table-head: 1px solid var(--ink-line);
+  --ink-table-head-bg: var(--ink-code-bg);
+  --ink-table-stripe: transparent;
+  --ink-table-radius: 8px;
 }
 
-/* Warm paper: easier on the eyes than white for long sessions. */
+/* Newsprint: a warm page set like a newspaper — centred title under a double
+   rule, first-line indents instead of white space, a bar instead of a box for
+   comments, and booktabs tables (three rules, no grid). */
 :root[data-theme="sepia"] {
   color-scheme: light;
 
   --ink-fg: #33291c;
   --ink-muted: #7a6a52;
   --ink-line: #e0d3ba;
+  --ink-hairline: rgba(90, 70, 30, 0.12);
+  --ink-border: rgba(90, 70, 30, 0.2);
   --ink-hover: rgba(120, 92, 40, 0.08);
+  --ink-active: rgba(120, 92, 40, 0.14);
   --ink-chrome: #f3ead7;
+  --ink-chrome-2: rgba(90, 70, 30, 0.08);
   --ink-paper: #faf3e4;
   --ink-source: #f6eedd;
+  --ink-elevated: #fdf8ec;
+  --ink-popover: rgba(253, 248, 236, 0.94);
+  --ink-control: #fdf8ec;
+  --ink-control-hover: #f7efdd;
+  --ink-control-active: #efe5cf;
   --ink-accent: #96662a;
+  --ink-accent-strong: #7d521d;
+  --ink-accent-soft: rgba(150, 102, 42, 0.14);
+  --ink-highlight: #7d521d;
+  --ink-on-highlight: #ffffff;
+  --ink-ring: rgba(150, 102, 42, 0.45);
   --ink-link: #1c5b90;
+  --ink-link-underline: rgba(28, 91, 144, 0.4);
   --ink-bad: #a8322a;
   --ink-good: #2c6b32;
   --ink-src-bg: rgba(150, 102, 42, 0.12);
   --ink-selection: rgba(150, 102, 42, 0.24);
   --ink-code-bg: #efe6d2;
   --ink-mark: #7d8fa6;
+  --ink-backdrop: rgba(60, 45, 20, 0.3);
+  --ink-shadow-1: 0 1px 1px rgba(60, 45, 20, 0.1);
+  --ink-shadow-2: 0 12px 32px rgba(60, 45, 20, 0.2), 0 2px 8px rgba(60, 45, 20, 0.1);
+  --ink-shadow-3: 0 28px 70px rgba(60, 45, 20, 0.3), 0 6px 18px rgba(60, 45, 20, 0.14);
 
-  --ink-editor-size: 19px;
-  --ink-editor-leading: 1.9;
+  --ink-body-font: var(--ink-serif);
+  --ink-heading-font: var(--ink-serif);
+  --ink-heading-weight: 700;
+  --ink-heading-tracking: 0.01em;
+  --ink-h1-size: 1.75em;
+  --ink-h2-size: 1.35em;
+  --ink-h3-size: 1.15em;
+  --ink-h4-size: 1em;
+  --ink-h5-size: 0.94em;
+  --ink-h6-size: 0.88em;
+  --ink-h1-align: center;
+  --ink-h1-rule: 3px double var(--ink-fg);
+  --ink-h2-rule: 1px solid var(--ink-fg);
+  --ink-para-indent: 2em;
+  --ink-bullet: var(--ink-fg);
+  --ink-list-number: var(--ink-fg);
+  --ink-quote-bg: transparent;
+  --ink-quote-bar: #b9a67c;
+  --ink-quote-bar-w: 3px;
+  --ink-quote-pad-x: 16px;
+  --ink-quote-pad-y: 3px;
+  --ink-quote-radius: 0;
+  --ink-quote-style: italic;
+  --ink-code-radius: 4px;
+  --ink-code-border: 1px solid var(--ink-line);
+  --ink-inline-code-bg: #efe6d2;
+  --ink-inline-code-radius: 3px;
+  --ink-hr: 3px double #b9a67c;
+  --ink-hr-margin: 1.8em;
+  --ink-table-font: var(--ink-serif);
+  --ink-table-top: 2px solid var(--ink-fg);
+  --ink-table-bottom: 2px solid var(--ink-fg);
+  --ink-table-side: none;
+  --ink-table-row: none;
+  --ink-table-col: none;
+  --ink-table-head: 1px solid var(--ink-fg);
+  --ink-table-head-bg: transparent;
+  --ink-table-radius: 0;
 }
 
-/* Cool slate: a quiet grey-blue that keeps the structure visible. */
+/* Minimal: the GitHub look — sans-serif throughout, a rule under the first two
+   heading levels, a bar-and-tint comment, bordered code on a white card. */
 :root[data-theme="slate"] {
   color-scheme: light;
 
   --ink-fg: #242a33;
   --ink-muted: #5d6773;
   --ink-line: #d3dae2;
+  --ink-hairline: rgba(38, 52, 70, 0.1);
+  --ink-border: rgba(38, 52, 70, 0.17);
   --ink-hover: rgba(38, 52, 70, 0.06);
+  --ink-active: rgba(38, 52, 70, 0.11);
   --ink-chrome: #e9eef3;
+  --ink-chrome-2: rgba(38, 52, 70, 0.07);
   --ink-paper: #f6f8fa;
   --ink-source: #eef2f6;
+  --ink-elevated: #ffffff;
+  --ink-popover: rgba(255, 255, 255, 0.94);
+  --ink-control: #ffffff;
+  --ink-control-hover: #f1f4f8;
+  --ink-control-active: #e4e9ef;
   --ink-accent: #3d6b93;
+  --ink-accent-strong: #2f5a80;
+  --ink-accent-soft: rgba(61, 107, 147, 0.14);
+  --ink-highlight: #2f5a80;
+  --ink-on-highlight: #ffffff;
+  --ink-ring: rgba(61, 107, 147, 0.45);
   --ink-link: #1d5c93;
+  --ink-link-underline: rgba(29, 92, 147, 0.4);
   --ink-bad: #b03a34;
   --ink-good: #1f6b4a;
   --ink-src-bg: rgba(61, 107, 147, 0.12);
   --ink-selection: rgba(61, 107, 147, 0.22);
   --ink-code-bg: #e8edf2;
   --ink-mark: #6b86a8;
+  --ink-backdrop: rgba(30, 40, 55, 0.3);
+  --ink-shadow-1: 0 1px 1px rgba(30, 40, 55, 0.08);
+  --ink-shadow-2: 0 12px 32px rgba(30, 40, 55, 0.18), 0 2px 8px rgba(30, 40, 55, 0.08);
+  --ink-shadow-3: 0 28px 70px rgba(30, 40, 55, 0.28), 0 6px 18px rgba(30, 40, 55, 0.12);
 
-  --ink-editor-size: 19px;
-  --ink-editor-leading: 1.9;
+  --ink-body-font: var(--ink-sans);
+  --ink-heading-font: var(--ink-sans);
+  --ink-heading-weight: 600;
+  --ink-h1-size: 1.7em;
+  --ink-h2-size: 1.4em;
+  --ink-h3-size: 1.2em;
+  --ink-h4-size: 1em;
+  --ink-h5-size: 0.9em;
+  --ink-h6-size: 0.85em;
+  --ink-h1-rule: 1px solid var(--ink-line);
+  --ink-h2-rule: 1px solid var(--ink-line);
+  --ink-bullet: #4a5562;
+  --ink-bullet-rise: 0.17em;
+  --ink-list-number: var(--ink-fg);
+  --ink-task: var(--ink-accent);
+  --ink-quote-bg: #eef2f6;
+  --ink-quote-bar: #c3ccd6;
+  --ink-quote-pad-x: 16px;
+  --ink-quote-pad-y: 7px;
+  --ink-quote-radius: 0;
+  --ink-code-bg: #ffffff;
+  --ink-code-radius: 6px;
+  --ink-code-border: 1px solid var(--ink-line);
+  --ink-inline-code-bg: #e6ebf0;
+  --ink-inline-code-radius: 4px;
+  --ink-hr: 2px solid #dfe5ea;
+  --ink-image-radius: 4px;
+  --ink-table-top: 1px solid var(--ink-line);
+  --ink-table-bottom: 1px solid var(--ink-line);
+  --ink-table-side: 1px solid var(--ink-line);
+  --ink-table-row: 1px solid var(--ink-line);
+  --ink-table-col: 1px solid var(--ink-line);
+  --ink-table-head: 1px solid var(--ink-line);
+  --ink-table-head-bg: #e8edf2;
+  --ink-table-stripe: #eef2f6;
+  --ink-table-radius: 6px;
 }
 
+/* Night: sans-serif on a soft dark page, code sunk into the paper, headings
+   carried by size alone. */
 :root[data-theme="dark"] {
   color-scheme: dark;
 
   --ink-fg: #e9e9ef;
   --ink-muted: #9b9ba8;
   --ink-line: #36363f;
+  --ink-hairline: rgba(255, 255, 255, 0.08);
+  --ink-border: rgba(255, 255, 255, 0.15);
   --ink-hover: rgba(255, 255, 255, 0.07);
+  --ink-active: rgba(255, 255, 255, 0.12);
   --ink-chrome: #1b1b20;
+  --ink-chrome-2: rgba(255, 255, 255, 0.07);
   --ink-paper: #1e1e23;
   --ink-source: #18181c;
+  --ink-elevated: #2a2a31;
+  --ink-popover: rgba(44, 44, 51, 0.94);
+  --ink-control: #2c2c34;
+  --ink-control-hover: #34343d;
+  --ink-control-active: #28282f;
   --ink-accent: #d8b071;
+  --ink-accent-strong: #c99c58;
+  --ink-accent-soft: rgba(216, 176, 113, 0.16);
+  --ink-highlight: #d8b071;
+  --ink-on-highlight: #1b1b20;
+  --ink-ring: rgba(216, 176, 113, 0.5);
   --ink-link: #86b7ff;
+  --ink-link-underline: rgba(134, 183, 255, 0.4);
   --ink-bad: #ff8a80;
   --ink-good: #6dd58c;
   --ink-src-bg: rgba(216, 176, 113, 0.16);
   --ink-selection: rgba(216, 176, 113, 0.26);
   --ink-code-bg: #26262d;
   --ink-mark: #8fa9cc;
+  --ink-backdrop: rgba(0, 0, 0, 0.55);
+  --ink-shadow-1: 0 1px 1px rgba(0, 0, 0, 0.3);
+  --ink-shadow-2: 0 14px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --ink-shadow-3: 0 30px 80px rgba(0, 0, 0, 0.6), 0 6px 18px rgba(0, 0, 0, 0.35);
   --hl-comment: #8b93a1;
   --hl-keyword: #c792ea;
   --hl-literal: #f0a35e;
@@ -121,8 +338,228 @@
   --hl-meta: #9b9ba8;
   --hl-plain: #d6d6e0;
 
-  --ink-editor-size: 19px;
-  --ink-editor-leading: 1.9;
+  --ink-body-font: var(--ink-sans);
+  --ink-heading-font: var(--ink-sans);
+  --ink-heading-weight: 600;
+  --ink-h1-size: 1.7em;
+  --ink-h2-size: 1.4em;
+  --ink-h3-size: 1.2em;
+  --ink-h4-size: 1em;
+  --ink-h5-size: 0.9em;
+  --ink-h6-size: 0.85em;
+  --ink-h1-rule: 1px solid var(--ink-line);
+  --ink-h2-rule: none;
+  --ink-bullet: #b4b4c0;
+  --ink-bullet-rise: 0.17em;
+  --ink-list-number: var(--ink-fg);
+  --ink-task: var(--ink-accent);
+  --ink-task-on: #1b1b20;
+  --ink-quote-bg: #26262d;
+  --ink-quote-bar: #5a5a68;
+  --ink-quote-pad-x: 16px;
+  --ink-quote-pad-y: 7px;
+  --ink-quote-radius: 6px;
+  --ink-code-bg: #16161a;
+  --ink-code-radius: 8px;
+  --ink-code-border: 1px solid #2c2c34;
+  --ink-inline-code-bg: #2a2a31;
+  --ink-inline-code-radius: 4px;
+  --ink-hr: 1px solid var(--ink-line);
+  --ink-image-radius: 6px;
+  --ink-table-top: 1px solid var(--ink-line);
+  --ink-table-bottom: 1px solid var(--ink-line);
+  --ink-table-side: 1px solid var(--ink-line);
+  --ink-table-row: 1px solid var(--ink-line);
+  --ink-table-col: 1px solid var(--ink-line);
+  --ink-table-head: 1px solid var(--ink-line);
+  --ink-table-head-bg: #26262d;
+  --ink-table-stripe: rgba(255, 255, 255, 0.025);
+  --ink-table-radius: 8px;
+}
+
+/* Ink: rice paper, brush-script (Kaiti) headings, vermilion for the few marks
+   that are not ink — the caret, a bullet, a tick. */
+:root[data-theme="ink"] {
+  color-scheme: light;
+
+  --ink-fg: #22201c;
+  --ink-muted: #77726a;
+  --ink-line: #dcd7cb;
+  --ink-hairline: rgba(60, 50, 30, 0.1);
+  --ink-border: rgba(60, 50, 30, 0.18);
+  --ink-hover: rgba(60, 50, 30, 0.06);
+  --ink-active: rgba(60, 50, 30, 0.11);
+  --ink-chrome: #ece8de;
+  --ink-chrome-2: rgba(60, 50, 30, 0.07);
+  --ink-paper: #f7f4ec;
+  --ink-source: #f1eee4;
+  --ink-elevated: #fcfaf5;
+  --ink-popover: rgba(252, 250, 245, 0.94);
+  --ink-control: #fcfaf5;
+  --ink-control-hover: #f5f1e8;
+  --ink-control-active: #ebe6da;
+  --ink-accent: #b5362a;
+  --ink-accent-strong: #9c2b20;
+  --ink-accent-soft: rgba(181, 54, 42, 0.12);
+  --ink-highlight: #9c2b20;
+  --ink-on-highlight: #ffffff;
+  --ink-ring: rgba(181, 54, 42, 0.4);
+  --ink-link: #2c5a7a;
+  --ink-link-underline: rgba(44, 90, 122, 0.4);
+  --ink-bad: #b3261e;
+  --ink-good: #2c6b32;
+  --ink-src-bg: rgba(181, 54, 42, 0.09);
+  --ink-selection: rgba(181, 54, 42, 0.18);
+  --ink-code-bg: #eeeae0;
+  --ink-mark: #8a8377;
+  --ink-backdrop: rgba(40, 34, 20, 0.3);
+  --ink-shadow-1: 0 1px 1px rgba(40, 34, 20, 0.1);
+  --ink-shadow-2: 0 12px 32px rgba(40, 34, 20, 0.2), 0 2px 8px rgba(40, 34, 20, 0.1);
+  --ink-shadow-3: 0 28px 70px rgba(40, 34, 20, 0.3), 0 6px 18px rgba(40, 34, 20, 0.14);
+  --hl-comment: #8a8377;
+  --hl-keyword: #8c3b2e;
+  --hl-literal: #9a6a1f;
+  --hl-string: #3f6b4a;
+  --hl-title: #2c5a7a;
+  --hl-type: #2f6f73;
+  --hl-attr: #8a5a2b;
+  --hl-meta: #77726a;
+  --hl-plain: #3a3731;
+
+  --ink-body-font: var(--ink-serif);
+  --ink-heading-font: "Kaiti SC", STKaiti, KaiTi, "AR PL UKai CN", var(--ink-serif);
+  --ink-heading-weight: 700;
+  --ink-heading-tracking: 0.04em;
+  --ink-h1-size: 1.8em;
+  --ink-h2-size: 1.4em;
+  --ink-h3-size: 1.18em;
+  --ink-h4-size: 1.04em;
+  --ink-h5-size: 0.96em;
+  --ink-h6-size: 0.9em;
+  --ink-h1-align: center;
+  --ink-h1-rule: 1px solid var(--ink-fg);
+  --ink-h2-rule: 1px solid var(--ink-line);
+  --ink-para-indent: 2em;
+  --ink-bullet: var(--ink-accent);
+  --ink-bullet-size: 0.28em;
+  --ink-list-number: var(--ink-fg);
+  --ink-task: var(--ink-accent);
+  --ink-quote-bg: transparent;
+  --ink-quote-bar: #bdb6a6;
+  --ink-quote-bar-w: 2px;
+  --ink-quote-pad-x: 16px;
+  --ink-quote-pad-y: 3px;
+  --ink-quote-radius: 0;
+  --ink-quote-style: italic;
+  --ink-code-radius: 4px;
+  --ink-code-border: 1px solid var(--ink-line);
+  --ink-inline-code-bg: #ebe7dc;
+  --ink-inline-code-radius: 3px;
+  --ink-hr: 1px solid #bdb6a6;
+  --ink-hr-margin: 1.8em;
+  --ink-table-font: var(--ink-serif);
+  --ink-table-top: 2px solid var(--ink-fg);
+  --ink-table-bottom: 2px solid var(--ink-fg);
+  --ink-table-side: none;
+  --ink-table-row: none;
+  --ink-table-col: none;
+  --ink-table-head: 1px solid var(--ink-fg);
+  --ink-table-head-bg: transparent;
+  --ink-table-radius: 0;
+}
+
+/* Mono: a typewriter page — everything in one monospaced face, square bullets,
+   dashed rules, code in a dashed frame. */
+:root[data-theme="mono"] {
+  color-scheme: light;
+
+  --ink-fg: #2b2b28;
+  --ink-muted: #7b7b73;
+  --ink-line: #e1e1dc;
+  --ink-hairline: rgba(40, 40, 30, 0.1);
+  --ink-border: rgba(40, 40, 30, 0.18);
+  --ink-hover: rgba(40, 40, 30, 0.06);
+  --ink-active: rgba(40, 40, 30, 0.11);
+  --ink-chrome: #f1f1ed;
+  --ink-chrome-2: rgba(40, 40, 30, 0.07);
+  --ink-paper: #fcfcfb;
+  --ink-source: #f6f6f3;
+  --ink-elevated: #ffffff;
+  --ink-popover: rgba(255, 255, 255, 0.9);
+  --ink-control: #ffffff;
+  --ink-control-hover: #f6f6f3;
+  --ink-control-active: #ebebe6;
+  --ink-accent: #1f7a6c;
+  --ink-accent-strong: #176358;
+  --ink-accent-soft: rgba(31, 122, 108, 0.12);
+  --ink-highlight: #176358;
+  --ink-on-highlight: #ffffff;
+  --ink-ring: rgba(31, 122, 108, 0.4);
+  --ink-link: #1d5c93;
+  --ink-link-underline: rgba(29, 92, 147, 0.4);
+  --ink-bad: #b3261e;
+  --ink-good: #17703a;
+  --ink-src-bg: rgba(31, 122, 108, 0.1);
+  --ink-selection: rgba(31, 122, 108, 0.2);
+  --ink-code-bg: #f3f3ef;
+  --ink-mark: #8a8a80;
+  --ink-backdrop: rgba(30, 30, 25, 0.3);
+  --ink-shadow-1: 0 1px 1px rgba(30, 30, 25, 0.08);
+  --ink-shadow-2: 0 12px 32px rgba(30, 30, 25, 0.18), 0 2px 8px rgba(30, 30, 25, 0.08);
+  --ink-shadow-3: 0 28px 70px rgba(30, 30, 25, 0.28), 0 6px 18px rgba(30, 30, 25, 0.12);
+  --hl-comment: #8a8a80;
+  --hl-keyword: #176358;
+  --hl-literal: #9a6a1f;
+  --hl-string: #4a6b3a;
+  --hl-title: #1d5c93;
+  --hl-type: #2f6f73;
+  --hl-attr: #8a5a2b;
+  --hl-meta: #7b7b73;
+  --hl-plain: #3a3a36;
+
+  --ink-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+  --ink-body-font: var(--ink-mono);
+  --ink-heading-font: var(--ink-mono);
+  --ink-mono-font: var(--ink-mono);
+  --ink-heading-weight: 700;
+  --ink-heading-tracking: -0.01em;
+  --ink-h1-size: 1.5em;
+  --ink-h2-size: 1.28em;
+  --ink-h3-size: 1.12em;
+  --ink-h4-size: 1em;
+  --ink-h5-size: 0.94em;
+  --ink-h6-size: 0.88em;
+  --ink-h1-rule: 2px solid var(--ink-fg);
+  --ink-h2-rule: 1px dashed var(--ink-muted);
+  --ink-bullet: var(--ink-fg);
+  --ink-bullet-size: 0.26em;
+  --ink-bullet-radius: 1px;
+  --ink-bullet-rise: 0.16em;
+  --ink-list-number: var(--ink-fg);
+  --ink-task: var(--ink-accent);
+  --ink-task-radius: 0.12em;
+  --ink-quote-bg: transparent;
+  --ink-quote-bar: var(--ink-muted);
+  --ink-quote-bar-w: 2px;
+  --ink-quote-pad-x: 16px;
+  --ink-quote-pad-y: 3px;
+  --ink-quote-radius: 0;
+  --ink-code-radius: 3px;
+  --ink-code-border: 1px dashed #cfcfc8;
+  --ink-inline-code-bg: #efefea;
+  --ink-inline-code-radius: 2px;
+  --ink-hr: 1px dashed var(--ink-muted);
+  --ink-hr-margin: 1.8em;
+  --ink-image-radius: 2px;
+  --ink-table-font: var(--ink-mono);
+  --ink-table-top: 1px solid var(--ink-line);
+  --ink-table-bottom: 1px solid var(--ink-line);
+  --ink-table-side: 1px solid var(--ink-line);
+  --ink-table-row: 1px solid var(--ink-line);
+  --ink-table-col: 1px solid var(--ink-line);
+  --ink-table-head: 1px solid var(--ink-line);
+  --ink-table-head-bg: #f3f3ef;
+  --ink-table-radius: 3px;
 }
 
 /* Application chrome scales with the "interface size" setting; the document
@@ -153,8 +590,10 @@ body {
   flex-direction: column;
   background: var(--ink-paper);
   color: var(--ink-fg);
-  font: 13.5px/1.6 var(--ink-sans);
+  font: 13px/1.5 var(--ink-sans);
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* ---------- title bar ---------- */
@@ -165,9 +604,9 @@ body {
   justify-content: space-between;
   gap: 16px;
   height: 46px;
-  padding: 0 14px;
+  padding: 0 12px 0 14px;
   background: var(--ink-chrome);
-  border-bottom: 1px solid var(--ink-line);
+  border-bottom: 1px solid var(--ink-hairline);
   user-select: none;
 }
 
@@ -205,56 +644,92 @@ body {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 /* Chrome controls are quiet by default: no borders, only a hover wash. */
 .ghost,
 .btn {
-  padding: 5px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 11px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--ink-muted);
-  font: 13px/1.4 var(--ink-sans);
+  font: 500 13px/1 var(--ink-sans);
+  white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    color 120ms ease,
+    filter 120ms ease;
 }
 
 /* A quiet focus ring: the default black outline is far too loud next to the
    rest of the chrome. */
 .ghost:focus-visible,
 .btn:focus-visible {
-  outline: 2px solid var(--ink-accent);
+  outline: 2px solid var(--ink-ring);
   outline-offset: 1px;
 }
 
-.ghost:hover,
-.btn:hover {
-  background: var(--ink-hover, rgba(20, 20, 30, 0.05));
+.ghost:hover {
+  background: var(--ink-hover);
   color: var(--ink-fg);
 }
 
-.btn {
-  border-color: var(--ink-line);
+.ghost:active {
+  background: var(--ink-active);
   color: var(--ink-fg);
+}
+
+/* A push button: a white cap with a hairline and a one-pixel shadow. */
+.btn {
+  background: var(--ink-control);
+  border-color: var(--ink-border);
+  color: var(--ink-fg);
+  box-shadow: var(--ink-shadow-1);
+}
+
+.btn:hover {
+  background: var(--ink-control-hover);
+  color: var(--ink-fg);
+}
+
+.btn:active {
+  background: var(--ink-control-active);
+  box-shadow: none;
 }
 
 .btn.primary {
-  background: var(--ink-accent);
-  border-color: var(--ink-accent);
-  color: #fff;
+  background: var(--ink-accent-strong);
+  border-color: transparent;
+  color: var(--ink-on-highlight);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .btn.primary:hover {
-  filter: brightness(1.06);
-  color: #fff;
+  background: var(--ink-accent-strong);
+  filter: brightness(1.08);
+  color: var(--ink-on-highlight);
+}
+
+.btn.primary:active {
+  filter: brightness(0.92);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 .btn.icon,
 .ghost.icon {
   width: 28px;
-  padding: 5px 0;
-  text-align: center;
+  padding: 0;
   font-size: 14px;
   line-height: 1;
 }
@@ -272,7 +747,7 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--ink-chrome);
-  border-right: 1px solid var(--ink-line);
+  border-right: 1px solid var(--ink-hairline);
   min-height: 0;
 }
 
@@ -301,8 +776,13 @@ body {
 /* Only while the sidebar is hidden: bring it back. */
 .sidebar-toggle {
   flex: none;
-  width: 34px;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 2px;
+  padding: 0;
   border: none;
+  border-radius: 7px;
   background: transparent;
   color: var(--ink-muted);
   font-size: 14px;
@@ -311,6 +791,7 @@ body {
 }
 
 .sidebar-toggle:hover {
+  background: var(--ink-hover);
   color: var(--ink-fg);
 }
 
@@ -346,12 +827,21 @@ body.resizing {
 .sidebar-head {
   display: flex;
   align-items: center;
-  gap: 2px;
-  height: 32px;
-  padding: 0 8px;
-  font: 600 10.5px/1 var(--ink-sans);
-  color: var(--ink-muted);
-  letter-spacing: 0.08em;
+  gap: 6px;
+  height: 40px;
+  padding: 0 8px 0 10px;
+  user-select: none;
+}
+
+/* 文件 | 大纲 as a segmented control: a recessed track, the selected segment
+   raised on it. */
+.side-tabs {
+  flex: none;
+  display: inline-flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ink-chrome-2);
 }
 
 .side-tab {
@@ -359,14 +849,18 @@ body.resizing {
      gone the whole column collapses instead of clipping these two labels. */
   flex: none;
   white-space: nowrap;
-  padding: 3px 8px;
+  height: 22px;
+  padding: 0 9px;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-muted);
-  font: 600 11px/1.3 var(--ink-sans);
-  letter-spacing: 0.04em;
+  font: 500 11.5px/1 var(--ink-sans);
+  letter-spacing: 0.02em;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .side-tab:hover {
@@ -375,33 +869,33 @@ body.resizing {
 
 .side-tab.active {
   color: var(--ink-fg);
-  background: var(--ink-hover);
+  background: var(--ink-elevated);
+  box-shadow: var(--ink-shadow-1);
 }
 
-/* The folder name repeats the tab and status bar; it only shows on hover. */
 /* The workspace folder name: as much of it as the header has room for, then an
-   ellipsis. It used to appear only on hover, which left the column anonymous. */
+   ellipsis. */
 .side-name {
   flex: 1 1 auto;
   min-width: 0;
-  margin-left: 6px;
+  margin-left: auto;
+  padding-left: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: right;
-  font-size: 10px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  letter-spacing: 0.02em;
   color: var(--ink-muted);
 }
 
 .side-add {
   flex: none;
-  margin-left: 4px;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-muted);
   font: 15px/1 var(--ink-sans);
@@ -416,23 +910,28 @@ body.resizing {
 .text-input {
   flex: 1;
   min-width: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--ink-line);
-  border-radius: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--ink-border);
+  border-radius: 7px;
   background: var(--ink-paper);
   color: var(--ink-fg);
-  font: 12.5px/1.6 var(--ink-sans);
+  font: 13px/1.4 var(--ink-sans);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.04);
 }
 
 .text-input:focus {
-  outline: 2px solid var(--ink-accent);
-  outline-offset: -1px;
+  outline: none;
+  border-color: var(--ink-accent);
+  box-shadow: 0 0 0 3px var(--ink-ring);
 }
 
-.outline {
+/* Rows sit inset from the column edge so their selection can be rounded. */
+.outline,
+.tree {
   flex: 1;
   overflow: auto;
-  padding: 6px 0 24px;
+  padding: 4px 6px 24px;
 }
 
 .outline.hidden,
@@ -443,11 +942,12 @@ body.resizing {
 .outline-item {
   display: block;
   width: 100%;
-  padding: 3px 12px 3px 14px;
+  padding: 4px 10px;
   border: none;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-muted);
-  font: 12.5px/1.7 var(--ink-sans);
+  font: 12.5px/1.6 var(--ink-sans);
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -455,9 +955,9 @@ body.resizing {
   cursor: pointer;
 }
 
-.outline-item[data-level="2"] { padding-left: 26px; }
-.outline-item[data-level="3"] { padding-left: 38px; }
-.outline-item[data-level="4"] { padding-left: 50px; }
+.outline-item[data-level="2"] { padding-left: 22px; }
+.outline-item[data-level="3"] { padding-left: 34px; }
+.outline-item[data-level="4"] { padding-left: 46px; }
 
 .outline-item:hover {
   color: var(--ink-fg);
@@ -465,41 +965,44 @@ body.resizing {
 }
 
 .tree {
-  flex: 1;
-  overflow: auto;
-  padding: 6px 0 24px;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .tree-dir > summary {
   cursor: pointer;
-  padding: 2px 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
   color: var(--ink-muted);
   font-weight: 600;
 }
 
+.tree-dir > summary:hover {
+  background: var(--ink-hover);
+  color: var(--ink-fg);
+}
+
 /* The folder a paste lands in. */
 .tree-dir > summary.selected {
-  background: var(--ink-src-bg);
+  background: var(--ink-accent-soft);
   color: var(--ink-fg);
-  border-radius: 4px;
 }
 
 .tree-file {
   display: block;
   width: 100%;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border: none;
   background: transparent;
   color: var(--ink-fg);
   text-align: left;
   font: inherit;
+  line-height: 1.5;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .tree-file:hover {
-  background: var(--ink-src-bg);
+  background: var(--ink-hover);
 }
 
 /* Markdown files get a small notebook mark, so they read as documents. */
@@ -523,8 +1026,8 @@ body.resizing {
 }
 
 .tree-file.active {
-  background: var(--ink-src-bg);
-  color: var(--ink-accent);
+  background: var(--ink-accent-soft);
+  color: var(--ink-accent-strong);
   font-weight: 600;
 }
 
@@ -544,13 +1047,18 @@ body.resizing {
 
 /* ---------- tabs ---------- */
 
+/* A recessed strip with a hairline along its bottom edge; the active tab is
+   paper-coloured with rounded top corners and covers that hairline, so it reads
+   as a sheet rising out of the document. */
 .tabs {
   display: flex;
   align-items: stretch;
-  gap: 0;
-  min-height: 34px;
-  background: transparent;
-  border-bottom: 1px solid var(--ink-line);
+  gap: 2px;
+  min-height: 36px;
+  padding: 4px 6px 0;
+  background:
+    linear-gradient(var(--ink-hairline), var(--ink-hairline)) bottom / 100% 1px no-repeat,
+    var(--ink-chrome);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -563,24 +1071,27 @@ body.resizing {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px 0 14px;
+  padding: 0 8px 0 12px;
   border: none;
-  border-right: 1px solid var(--ink-line);
+  border-radius: 8px 8px 0 0;
   background: transparent;
   color: var(--ink-muted);
-  font: 13px/1.4 var(--ink-sans);
+  font: 12.5px/1.4 var(--ink-sans);
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .tab:hover {
   color: var(--ink-fg);
+  background: var(--ink-hover);
 }
 
 .tab.active {
   background: var(--ink-paper);
   color: var(--ink-fg);
-  box-shadow: inset 0 2px 0 var(--ink-accent);
 }
 
 .tab.dirty .tab-name::before {
@@ -592,14 +1103,14 @@ body.resizing {
 }
 
 .tab-close {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 5px;
   background: transparent;
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
   opacity: 0;
   cursor: pointer;
@@ -611,7 +1122,7 @@ body.resizing {
 }
 
 .tab-close:hover {
-  background: var(--ink-hover, rgba(20, 20, 30, 0.08));
+  background: var(--ink-active);
   color: var(--ink-fg);
 }
 
@@ -645,7 +1156,8 @@ body.resizing {
 
 .terminal-resize:hover,
 .terminal-resize:active {
-  background: var(--ink-line);
+  background: var(--ink-accent);
+  opacity: 0.45;
 }
 
 .terminal-resize.hidden {
@@ -658,7 +1170,7 @@ body.resizing {
   flex-direction: column;
   height: 260px;
   min-height: 120px;
-  border-top: 1px solid var(--ink-line);
+  border-top: 1px solid var(--ink-hairline);
   background: var(--ink-paper);
 }
 
@@ -671,10 +1183,10 @@ body.resizing {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 32px;
-  padding: 0 8px 0 12px;
+  height: 34px;
+  padding: 0 8px 0 14px;
   background: var(--ink-chrome);
-  border-bottom: 1px solid var(--ink-line);
+  border-bottom: 1px solid var(--ink-hairline);
   user-select: none;
 }
 
@@ -702,13 +1214,13 @@ body.resizing {
 }
 
 .term-btn {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-muted);
   cursor: pointer;
@@ -769,7 +1281,7 @@ body.resizing {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--ink-line);
+  border-left: 1px solid var(--ink-hairline);
   background: var(--ink-paper);
   overflow: hidden;
 }
@@ -847,7 +1359,7 @@ body.resizing {
 .empty-hint {
   margin: 0 0 18px;
   color: var(--ink-muted);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -865,7 +1377,7 @@ body.resizing {
   gap: 10px;
   padding: 7px 16px;
   background: rgba(179, 38, 30, 0.1);
-  border-top: 1px solid var(--ink-line);
+  border-top: 1px solid var(--ink-hairline);
   font-size: 12.5px;
 }
 
@@ -897,24 +1409,30 @@ body.resizing {
 }
 
 .banner button {
-  padding: 3px 10px;
-  border: 1px solid var(--ink-line);
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--ink-border);
   border-radius: 6px;
-  background: var(--ink-paper);
+  background: var(--ink-control);
   color: var(--ink-fg);
-  font: 12.5px/1.6 var(--ink-sans);
+  font: 12.5px/1 var(--ink-sans);
   cursor: pointer;
 }
 
+/* A menu, as on macOS: translucent, soft-edged, and the row under the pointer
+   filled with the highlight colour. */
 .context-menu {
   position: fixed;
   z-index: 70;
-  min-width: 168px;
-  padding: 4px;
-  border-radius: 8px;
-  border: 1px solid var(--ink-line);
-  background: var(--ink-paper);
-  box-shadow: 0 12px 32px rgba(20, 20, 30, 0.18);
+  min-width: 180px;
+  padding: 5px;
+  border-radius: 9px;
+  border: 1px solid var(--ink-border);
+  background: var(--ink-popover);
+  box-shadow: var(--ink-shadow-2);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  animation: ink-pop 110ms ease-out;
 }
 
 .context-menu.hidden {
@@ -924,28 +1442,34 @@ body.resizing {
 .context-menu button {
   display: block;
   width: 100%;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-fg);
-  font: 12.5px/1.5 var(--ink-sans);
+  font: 13px/1.5 var(--ink-sans);
   text-align: left;
   cursor: pointer;
 }
 
 .context-menu button:hover {
-  background: var(--ink-hover);
+  background: var(--ink-highlight);
+  color: var(--ink-on-highlight);
 }
 
 .context-menu button.danger {
   color: var(--ink-bad);
 }
 
+.context-menu button.danger:hover {
+  background: var(--ink-bad);
+  color: #fff;
+}
+
 .context-menu hr {
-  margin: 4px 6px;
+  margin: 5px 6px;
   border: none;
-  border-top: 1px solid var(--ink-line);
+  border-top: 1px solid var(--ink-hairline);
 }
 
 /* Overlay input for a table cell, positioned outside the editor's DOM. */
@@ -955,7 +1479,7 @@ body.resizing {
   margin: 0;
   padding: 3px 8px;
   border: 2px solid var(--ink-accent);
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--ink-paper);
   color: var(--ink-fg);
   font: 0.86em/1.4 var(--ink-sans);
@@ -965,7 +1489,7 @@ body.resizing {
 
 /* ---------- toast ----------
 
-   Deliberately quiet: a small grey pill at the top, gone in two seconds. A
+   Deliberately quiet: a small pill at the top, gone in two seconds. A
    reward should not shout louder than the document. */
 
 /* ---------- media preview (images, PDFs) ---------- */
@@ -991,7 +1515,7 @@ body.resizing {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: 8px;
   box-shadow: 0 8px 28px rgba(20, 20, 30, 0.12);
 }
 
@@ -999,7 +1523,7 @@ body.resizing {
   width: 100%;
   height: 100%;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--ink-paper);
 }
 
@@ -1018,6 +1542,7 @@ body.resizing {
   align-items: center;
   justify-content: center;
   background: color-mix(in srgb, var(--ink-paper) 82%, transparent);
+  -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
   pointer-events: none;
 }
@@ -1027,7 +1552,7 @@ body.resizing {
   position: absolute;
   inset: 14px;
   border: 2px dashed var(--ink-accent);
-  border-radius: 12px;
+  border-radius: 14px;
   opacity: 0.7;
 }
 
@@ -1041,9 +1566,9 @@ body.resizing {
   justify-items: center;
   gap: 6px;
   padding: 18px 26px;
-  border-radius: 12px;
-  background: var(--ink-paper);
-  box-shadow: 0 18px 50px rgba(20, 20, 30, 0.18);
+  border-radius: 14px;
+  background: var(--ink-elevated);
+  box-shadow: var(--ink-shadow-2);
   text-align: center;
 }
 
@@ -1070,16 +1595,22 @@ body.resizing {
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
-  padding: 5px 14px;
+  padding: 6px 16px;
   border-radius: 999px;
-  border: 1px solid var(--ink-line);
-  background: var(--ink-paper);
-  color: var(--ink-muted);
-  font: 12px/1.6 var(--ink-sans);
-  box-shadow: 0 8px 24px rgba(20, 20, 30, 0.12);
+  border: 1px solid var(--ink-border);
+  background: var(--ink-popover);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  color: var(--ink-fg);
+  font: 12.5px/1.5 var(--ink-sans);
+  box-shadow: var(--ink-shadow-2);
   opacity: 1;
   transition: opacity 160ms ease;
   pointer-events: none;
+}
+
+.toast[data-tone="error"] {
+  color: var(--ink-bad);
 }
 
 .toast.hidden {
@@ -1089,13 +1620,17 @@ body.resizing {
 
 /* ---------- modal ---------- */
 
+/* A sheet: the window dims and blurs a little behind it. */
 .modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgba(20, 20, 30, 0.18);
+  background: var(--ink-backdrop);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: ink-fade 140ms ease-out;
 }
 
 .modal-backdrop.hidden {
@@ -1103,28 +1638,29 @@ body.resizing {
 }
 
 .modal {
-  width: min(380px, calc(100vw - 64px));
+  width: min(400px, calc(100vw - 64px));
   padding: 20px 22px 16px;
-  border-radius: 10px;
-  background: var(--ink-paper);
-  border: 1px solid var(--ink-line);
-  box-shadow: 0 18px 48px rgba(20, 20, 30, 0.22);
+  border-radius: 12px;
+  background: var(--ink-elevated);
+  border: 1px solid var(--ink-border);
+  box-shadow: var(--ink-shadow-3);
+  animation: ink-sheet 170ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .modal-title {
   margin: 0 0 6px;
-  font: 600 13.5px/1.5 var(--ink-sans);
+  font: 600 14px/1.5 var(--ink-sans);
   color: var(--ink-fg);
 }
 
 .modal-body {
   margin: 0 0 16px;
-  font: 12.5px/1.6 var(--ink-sans);
+  font: 13px/1.6 var(--ink-sans);
   color: var(--ink-muted);
 }
 
-.settings {
-  width: min(560px, calc(100vw - 64px));
+.modal.settings {
+  width: min(420px, calc(100vw - 64px));
 }
 
 .settings-layout {
@@ -1177,12 +1713,12 @@ body.resizing {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 6px 14px;
-  font: 12px/1.6 var(--ink-sans);
+  font: 12.5px/1.6 var(--ink-sans);
 }
 
 .shortcuts dt {
   color: var(--ink-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--ink-mono);
 }
 
 .shortcuts dd {
@@ -1199,24 +1735,31 @@ body.resizing {
 }
 
 .setting-name {
-  font: 12.5px/1.5 var(--ink-sans);
+  font: 13px/1.5 var(--ink-sans);
   color: var(--ink-fg);
 }
 
+/* A segmented control: a recessed track, the selected segment raised on it. */
 .seg {
   display: inline-flex;
-  border: 1px solid var(--ink-line);
-  border-radius: 7px;
-  overflow: hidden;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ink-chrome-2);
 }
 
 .seg button {
-  padding: 3px 12px;
+  height: 24px;
+  padding: 0 12px;
   border: none;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-muted);
-  font: 12px/1.6 var(--ink-sans);
+  font: 500 12.5px/1 var(--ink-sans);
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .seg button:hover {
@@ -1224,31 +1767,207 @@ body.resizing {
 }
 
 .seg button.active {
-  background: var(--ink-accent);
-  color: #fff;
+  background: var(--ink-elevated);
+  color: var(--ink-fg);
+  box-shadow: var(--ink-shadow-1);
 }
+
+/* ---------- preferences ---------- */
+
+/* Settings as a macOS preferences window: a source list on the left, grouped
+   rows on the right, the confirming button in a bar of its own. */
+.modal.prefs {
+  width: min(680px, calc(100vw - 64px));
+  padding: 0;
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+
+.prefs > .modal-title {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  padding: 18px 18px 10px;
+  background: var(--ink-chrome);
+  font: 600 14px/1.4 var(--ink-sans);
+}
+
+/* The nav and the body become grid items of the dialog itself. */
+.prefs > .settings-layout {
+  display: contents;
+}
+
+.prefs .settings-nav {
+  grid-column: 1;
+  grid-row: 2 / span 2;
+  width: auto;
+  gap: 2px;
+  padding: 2px 10px 14px;
+  border-right: none;
+  background: var(--ink-chrome);
+}
+
+.prefs .settings-nav button {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font: 13px/1 var(--ink-sans);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.prefs .settings-nav button:hover {
+  background: var(--ink-hover);
+  color: var(--ink-fg);
+}
+
+.prefs .settings-nav button.active {
+  background: var(--ink-highlight);
+  color: var(--ink-on-highlight);
+}
+
+.prefs .settings-body {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  max-height: min(460px, calc(100vh - 170px));
+  padding: 18px 22px 12px;
+  overflow: auto;
+}
+
+.prefs > .modal-actions {
+  grid-column: 2;
+  grid-row: 3;
+  padding: 10px 22px 14px;
+  border-top: 1px solid var(--ink-hairline);
+}
+
+/* Each category is one group: rows on a recessed card, hairlines between. */
+.prefs .settings-body section {
+  padding: 2px 14px;
+  border-radius: 10px;
+  background: var(--ink-chrome);
+  border: 1px solid var(--ink-hairline);
+}
+
+.prefs .setting {
+  padding: 10px 0;
+}
+
+.prefs .setting + .setting {
+  border-top: 1px solid var(--ink-hairline);
+}
+
+.prefs .shortcuts {
+  gap: 0 14px;
+  padding: 4px 0;
+}
+
+.prefs .shortcuts dt,
+.prefs .shortcuts dd {
+  padding: 7px 0;
+  border-top: 1px solid var(--ink-hairline);
+}
+
+.prefs .shortcuts dt:first-of-type,
+.prefs .shortcuts dd:first-of-type {
+  border-top: none;
+}
+
+/* The theme picker: a card per theme, each with a small picture of the page it
+   produces, so the choice is made by look rather than by name. */
+.setting.stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.seg.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  background: none;
+}
+
+.theme-grid button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--ink-border);
+  border-radius: 8px;
+  background: var(--ink-control);
+  color: var(--ink-fg);
+  font: 500 12.5px/1 var(--ink-sans);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.theme-grid button:hover {
+  border-color: var(--ink-accent);
+}
+
+.theme-grid button.active {
+  background: var(--ink-control);
+  color: var(--ink-fg);
+  border-color: var(--ink-accent);
+  box-shadow: 0 0 0 2px var(--ink-accent-soft);
+}
+
+.theme-grid button::before {
+  content: "";
+  flex: none;
+  width: 30px;
+  height: 20px;
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--sw-head), var(--sw-head)) 5px 5px / 12px 2px no-repeat,
+    linear-gradient(var(--sw-text), var(--sw-text)) 5px 10px / 20px 1.5px no-repeat,
+    linear-gradient(var(--sw-text), var(--sw-text)) 5px 14px / 13px 1.5px no-repeat,
+    var(--sw-paper);
+  box-shadow: 0 0 0 1px var(--ink-border);
+}
+
+.theme-grid [data-theme="light"] { --sw-paper: #ffffff; --sw-head: #1b1b1f; --sw-text: #a3a3ad; }
+.theme-grid [data-theme="sepia"] { --sw-paper: #faf3e4; --sw-head: #33291c; --sw-text: #b3a488; }
+.theme-grid [data-theme="slate"] { --sw-paper: #f6f8fa; --sw-head: #3d6b93; --sw-text: #a9b4c0; }
+.theme-grid [data-theme="dark"] { --sw-paper: #1e1e23; --sw-head: #d8b071; --sw-text: #6a6a76; }
+.theme-grid [data-theme="ink"] { --sw-paper: #f7f4ec; --sw-head: #22201c; --sw-text: #b3ac9c; }
+.theme-grid [data-theme="mono"] { --sw-paper: #fcfcfb; --sw-head: #1f7a6c; --sw-text: #a9a9a1; }
 
 .stepper {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  border: 1px solid var(--ink-line);
-  border-radius: 7px;
-  padding: 2px 4px;
-  font: 12px/1.6 var(--ink-sans);
+  justify-content: space-between;
+  gap: 4px;
+  height: 28px;
+  min-width: 100px;
+  padding: 0 3px;
+  border: 1px solid var(--ink-border);
+  border-radius: 8px;
+  background: var(--ink-control);
+  box-shadow: var(--ink-shadow-1);
+  font: 12.5px/1 var(--ink-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--ink-fg);
-  min-width: 92px;
-  justify-content: center;
 }
 
 .stepper button {
   width: 22px;
   height: 22px;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-muted);
-  font: 14px/1 var(--ink-sans);
+  font: 15px/1 var(--ink-sans);
   cursor: pointer;
 }
 
@@ -1268,7 +1987,7 @@ body.resizing {
 .notice {
   padding: 8px 16px;
   background: var(--ink-src-bg);
-  border-top: 1px solid var(--ink-line);
+  border-top: 1px solid var(--ink-hairline);
   color: var(--ink-fg);
   font-size: 12.5px;
   line-height: 1.6;
@@ -1285,13 +2004,15 @@ body.resizing {
 .statusbar {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 3px 14px;
+  gap: 12px;
+  height: 26px;
+  padding: 0 12px;
   background: var(--ink-chrome);
-  border-top: 1px solid var(--ink-line);
-  font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  border-top: 1px solid var(--ink-hairline);
+  font: 11.5px/1 var(--ink-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
-  min-height: 27px;
+  user-select: none;
 }
 
 .status {
@@ -1350,4 +2071,42 @@ body.resizing {
 
 .diag-more {
   color: var(--ink-muted);
+}
+
+/* ---------- motion ---------- */
+
+@keyframes ink-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ink-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ink-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

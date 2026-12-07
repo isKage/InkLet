@@ -702,8 +702,8 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
         ],
     )?;
 
-    // A theme is a palette, so the menu is a plain list of names — the same four
-    // the settings dialog offers.
+    // A theme is a set of tokens, so the menu is a plain list of names — the
+    // same six the settings dialog offers.
     let theme = Submenu::with_items(
         app,
         l(lang, "主题", "Theme"),
@@ -713,6 +713,8 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
             &action(app, "theme:sepia", l(lang, "暖纸", "Sepia"), None)?,
             &action(app, "theme:slate", l(lang, "蓝灰", "Slate"), None)?,
             &action(app, "theme:dark", l(lang, "深色", "Dark"), None)?,
+            &action(app, "theme:ink", l(lang, "水墨", "Ink"), None)?,
+            &action(app, "theme:mono", l(lang, "等宽", "Mono"), None)?,
         ],
     )?;
 

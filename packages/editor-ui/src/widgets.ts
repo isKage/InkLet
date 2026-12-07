@@ -170,41 +170,64 @@ export class HtmlBlockWidget extends WidgetType {
   }
 }
 
-/** A list bullet or the original number of an ordered item. */
+/**
+ * A list bullet or the original number of an ordered item.
+ *
+ * The span carries no glyph for a bullet: the dot is drawn in CSS, because a CJK
+ * face renders `•` as a full-width character. Its width is the hanging indent's
+ * unit, so the caller passes the same number it indents by.
+ */
 export class ListMarkWidget extends WidgetType {
   constructor(
     private readonly text: string,
-    private readonly ordered: boolean
+    private readonly ordered: boolean,
+    /** Nesting level, 0 for the outermost list; picks the bullet's shape. */
+    private readonly depth = 0,
+    /** Width of the marker box, as a CSS length. */
+    private readonly box = ordered ? '1.3em' : '0.7em'
   ) {
     super();
   }
 
   override eq(other: ListMarkWidget): boolean {
-    return other.text === this.text && other.ordered === this.ordered;
+    return (
+      other.text === this.text &&
+      other.ordered === this.ordered &&
+      other.depth === this.depth &&
+      other.box === this.box
+    );
   }
 
   override toDOM(): HTMLElement {
     const span = document.createElement('span');
     span.className = this.ordered ? 'ink-list-number' : 'ink-list-mark';
     span.textContent = this.text;
+    span.dataset['depth'] = String(this.depth);
+    span.style.width = this.box;
     return span;
   }
 }
 
 /** GFM task-list checkbox, rendered read-only (clicking the line reveals source). */
 export class TaskMarkerWidget extends WidgetType {
-  constructor(private readonly checked: boolean) {
+  constructor(
+    private readonly checked: boolean,
+    /** Width of the marker box, as the hanging indent computed it. */
+    private readonly box = '1.3em'
+  ) {
     super();
   }
 
   override eq(other: TaskMarkerWidget): boolean {
-    return other.checked === this.checked;
+    return other.checked === this.checked && other.box === this.box;
   }
 
   override toDOM(): HTMLElement {
     const span = document.createElement('span');
     span.className = 'ink-task';
     span.textContent = this.checked ? '☑' : '☐';
+    span.dataset['checked'] = String(this.checked);
+    span.style.width = this.box;
     span.setAttribute('aria-hidden', 'true');
     return span;
   }

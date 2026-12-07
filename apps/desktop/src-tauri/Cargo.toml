@@ -1,6 +1,6 @@
 [package]
 name = "inklet"
-version = "0.1.0"
+version = "0.1.1"
 description = "InkLet（墨点）— 面向学术写作的 Markdown 编辑器"
 edition = "2021"
 rust-version = "1.77"

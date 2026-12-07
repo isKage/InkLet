@@ -20,6 +20,12 @@
       html[data-theme="slate"] {
         background: #f6f8fa;
       }
+      html[data-theme="ink"] {
+        background: #f7f4ec;
+      }
+      html[data-theme="mono"] {
+        background: #fcfcfb;
+      }
       html[data-theme="dark"] {
         background: #1e1e23;
         color-scheme: dark;
@@ -117,8 +123,10 @@
     <div class="workspace">
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-head">
-          <button class="side-tab" data-panel="files" id="panelFiles">文件</button>
-          <button class="side-tab" data-panel="outline" id="panelOutline">大纲</button>
+          <div class="side-tabs">
+            <button class="side-tab" data-panel="files" id="panelFiles">文件</button>
+            <button class="side-tab" data-panel="outline" id="panelOutline">大纲</button>
+          </div>
           <button class="side-add" id="newEntry" title="新建">+</button>
           <span class="side-name" id="workspaceName"></span>
         </div>
@@ -275,7 +283,7 @@
     </div>
 
     <div class="modal-backdrop hidden" id="settingsPanel">
-      <div class="modal settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal prefs" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <p class="modal-title" id="settingsTitle">设置</p>
         <div class="settings-layout">
           <nav class="settings-nav">
@@ -319,13 +327,15 @@
               </div>
             </section>
             <section data-cat="look" class="hidden">
-              <div class="setting">
+              <div class="setting stack">
                 <span class="setting-name" id="settingAppearance">主题</span>
-                <div class="seg" id="setTheme">
+                <div class="seg theme-grid" id="setTheme">
                   <button data-theme="light" id="themeLight">浅色</button>
                   <button data-theme="sepia" id="themeSepia">暖纸</button>
                   <button data-theme="slate" id="themeSlate">蓝灰</button>
                   <button data-theme="dark" id="themeDark">深色</button>
+                  <button data-theme="ink" id="themeInk">水墨</button>
+                  <button data-theme="mono" id="themeMono">等宽</button>
                 </div>
               </div>
               <div class="setting">

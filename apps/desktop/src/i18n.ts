@@ -13,6 +13,8 @@ export interface Strings {
   readonly sepia: string;
   readonly slate: string;
   readonly dark: string;
+  readonly ink: string;
+  readonly mono: string;
   readonly fontSize: string;
   readonly language: string;
   readonly done: string;
@@ -147,6 +149,8 @@ export const STRINGS: Record<Lang, Strings> = {
     sepia: '暖纸',
     slate: '蓝灰',
     dark: '深色',
+    ink: '水墨',
+    mono: '等宽',
     fontSize: '界面字号',
     language: '界面语言',
     done: '完成',
@@ -282,6 +286,8 @@ export const STRINGS: Record<Lang, Strings> = {
     sepia: 'Sepia',
     slate: 'Slate',
     dark: 'Dark',
+    ink: 'Ink',
+    mono: 'Mono',
     fontSize: 'Interface size',
     language: 'Interface language',
     done: 'Done',

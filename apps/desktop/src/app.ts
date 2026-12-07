@@ -112,6 +112,8 @@ const themeLight = must<HTMLButtonElement>('themeLight');
 const themeSepia = must<HTMLButtonElement>('themeSepia');
 const themeSlate = must<HTMLButtonElement>('themeSlate');
 const themeDark = must<HTMLButtonElement>('themeDark');
+const themeInk = must<HTMLButtonElement>('themeInk');
+const themeMono = must<HTMLButtonElement>('themeMono');
 const langZh = must<HTMLButtonElement>('langZh');
 const langEn = must<HTMLButtonElement>('langEn');
 
@@ -168,11 +170,11 @@ const terminal = ws.isDesktopShell
 
 type Mode = 'live' | 'split';
 /**
- * The built-in themes. Each is one palette in `styles.css` under
+ * The built-in themes. Each is one block of tokens in `styles.css` under
  * `:root[data-theme="…"]`; the document, the chrome and the code tokens all read
- * from those variables, so a theme is a colour set and nothing else.
+ * from those variables, so a theme is a set of tokens and nothing else.
  */
-const THEMES = ['light', 'sepia', 'slate', 'dark'] as const;
+const THEMES = ['light', 'sepia', 'slate', 'dark', 'ink', 'mono'] as const;
 type Theme = (typeof THEMES)[number];
 
 function isTheme(value: unknown): value is Theme {
@@ -317,6 +319,8 @@ function applyChromeLanguage(): void {
   themeSepia.textContent = strings.sepia;
   themeSlate.textContent = strings.slate;
   themeDark.textContent = strings.dark;
+  themeInk.textContent = strings.ink;
+  themeMono.textContent = strings.mono;
   settingFont.textContent = strings.fontSize;
   settingLanguage.textContent = strings.language;
   langZh.textContent = '中文';
@@ -2080,6 +2084,8 @@ const MENU_ACTIONS: Readonly<Record<string, () => void>> = {
   'theme:sepia': () => applyTheme('sepia'),
   'theme:slate': () => applyTheme('slate'),
   'theme:dark': () => applyTheme('dark'),
+  'theme:ink': () => applyTheme('ink'),
+  'theme:mono': () => applyTheme('mono'),
   'app:settings': openSettings,
   'file:new-entry': openNewEntry,
   'window:new': () => {
@@ -2346,6 +2352,10 @@ editor.focus();
 // sets these hashes.
 const hash = window.location.hash;
 if (hash.includes('dark')) applyTheme('dark');
+if (hash.includes('ink')) applyTheme('ink');
+if (hash.includes('mono')) applyTheme('mono');
+if (hash.includes('sepia')) applyTheme('sepia');
+if (hash.includes('slate')) applyTheme('slate');
 if (hash.includes('split')) setMode('split');
 if (hash.includes('demo') && !ws.isDesktopShell) {
   ws.enableDemoWorkspace();
