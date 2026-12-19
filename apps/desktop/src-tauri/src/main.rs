@@ -14,6 +14,7 @@ use tauri::menu::{Menu, MenuItem, MenuItemBuilder, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 mod terminal;
+mod watcher;
 
 /// FNV-1a: a fast change detector, not a security primitive.
 pub fn fingerprint(bytes: &[u8]) -> String {
@@ -130,6 +131,235 @@ fn base64(input: &[u8]) -> String {
         });
     }
     out
+}
+
+/// Standard base64 decoder (RFC 4648). Ignores ASCII whitespace.
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    fn val(b: u8) -> Result<u8, String> {
+        match b {
+            b'A'..=b'Z' => Ok(b - b'A'),
+            b'a'..=b'z' => Ok(b - b'a' + 26),
+            b'0'..=b'9' => Ok(b - b'0' + 52),
+            b'+' => Ok(62),
+            b'/' => Ok(63),
+            _ => Err("无效的 base64 字符".to_string()),
+        }
+    }
+    let cleaned: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if cleaned.is_empty() {
+        return Ok(Vec::new());
+    }
+    if cleaned.len() % 4 != 0 {
+        return Err("无效的 base64 长度".to_string());
+    }
+    let mut out = Vec::with_capacity(cleaned.len() / 4 * 3);
+    for chunk in cleaned.chunks(4) {
+        let a = val(chunk[0])?;
+        let b = val(chunk[1])?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = val(chunk[2])?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                let d = val(chunk[3])?;
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Saves a pasted/dropped image (base64 payload) into `rel_dir` inside the workspace.
+#[tauri::command]
+fn save_image_data(
+    root: String,
+    rel_dir: String,
+    filename: String,
+    data_base64: String,
+) -> Result<String, String> {
+    let bytes = decode_base64(&data_base64)?;
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return Err(format!("image larger than {} MB", MAX_IMAGE_BYTES / 1024 / 1024));
+    }
+    let safe_dir = rel_dir.trim().trim_matches(|c| c == '/' || c == '\\');
+    let dir_path = resolve(&root, safe_dir)?;
+    fs::create_dir_all(&dir_path).map_err(|error| format!("创建图片目录失败：{error}"))?;
+    let safe_name = filename.trim().replace(['/', '\\'], "-");
+    let safe_name = if safe_name.is_empty() { "image.png".to_string() } else { safe_name };
+    let rel = unique_relative(&root, safe_dir, &safe_name, "copy")?;
+    let target = resolve(&root, &rel)?;
+    fs::write(&target, &bytes).map_err(|error| format!("保存图片失败：{error}"))?;
+    Ok(rel)
+}
+
+#[derive(serde::Serialize, Debug, Clone)]
+pub struct SearchHit {
+    pub rel: String,
+    pub line: usize,
+    pub column: usize,
+    pub preview: String,
+}
+
+const MAX_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_SEARCH_HITS: usize = 300;
+
+fn is_searchable_text(path: &Path) -> bool {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    matches!(
+        ext.as_str(),
+        "md" | "markdown" | "mdown" | "txt" | "tex" | "bib" | "json" | "yaml" | "yml" | "toml"
+            | "csv" | "tsv" | "html" | "css" | "js" | "ts" | "py" | "rs" | "go" | "c" | "cpp"
+            | "h" | "java" | "sh" | "sql" | "xml"
+    )
+}
+
+/// Full-text search across UTF-8 text and Markdown files inside the workspace.
+#[tauri::command]
+fn search_workspace(
+    root: String,
+    query: String,
+    case_sensitive: bool,
+) -> Result<Vec<SearchHit>, String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let root_path = fs::canonicalize(&root).map_err(|error| format!("workspace: {error}"))?;
+    let mut entries = Vec::new();
+    walk(&root_path, &root_path, &mut entries, 0)?;
+
+    let needle = if case_sensitive {
+        trimmed.to_string()
+    } else {
+        trimmed.to_lowercase()
+    };
+
+    let mut hits = Vec::new();
+    for entry in entries {
+        if entry.is_dir {
+            continue;
+        }
+        let path = root_path.join(&entry.path);
+        if !is_searchable_text(&path) {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() > MAX_SEARCH_FILE_BYTES {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for (line_idx, line) in content.lines().enumerate() {
+            let haystack = if case_sensitive {
+                line.to_string()
+            } else {
+                line.to_lowercase()
+            };
+            if let Some(byte_pos) = haystack.find(&needle) {
+                let col = haystack[..byte_pos].chars().count() + 1;
+                let preview: String = line.trim().chars().take(160).collect();
+                hits.push(SearchHit {
+                    rel: entry.path.clone(),
+                    line: line_idx + 1,
+                    column: col,
+                    preview,
+                });
+                if hits.len() >= MAX_SEARCH_HITS {
+                    return Ok(hits);
+                }
+            }
+        }
+    }
+    Ok(hits)
+}
+
+#[derive(serde::Serialize, Debug, Clone)]
+pub struct CustomTheme {
+    pub id: String,
+    pub name: String,
+    pub css: String,
+}
+
+fn themes_dir_for(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("无法获取配置目录：{error}"))?
+        .join("themes");
+    fs::create_dir_all(&dir).map_err(|error| format!("无法创建主题目录：{error}"))?;
+    Ok(dir)
+}
+
+#[tauri::command]
+fn list_custom_themes(app: AppHandle) -> Result<Vec<CustomTheme>, String> {
+    let dir = themes_dir_for(&app)?;
+    let mut themes = Vec::new();
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Ok(themes);
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() != Some("css") {
+            continue;
+        }
+        let Ok(css) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("custom").to_string();
+        themes.push(CustomTheme {
+            id: stem.clone(),
+            name: stem,
+            css,
+        });
+    }
+    themes.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(themes)
+}
+
+#[tauri::command]
+fn open_themes_dir(app: AppHandle) -> Result<String, String> {
+    let dir = themes_dir_for(&app)?;
+    let target = dir.to_string_lossy().to_string();
+    let _ = shell_open(&target);
+    Ok(target)
+}
+
+#[tauri::command]
+fn reveal_in_file_manager(root: String, rel: String) -> Result<(), String> {
+    let path = resolve(&root, &rel)?;
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .args(["-R", &path.to_string_lossy()])
+            .status()
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(format!("/select,{}", path.to_string_lossy()))
+            .status()
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let target = path.parent().unwrap_or(&path);
+        Command::new("xdg-open")
+            .arg(target)
+            .status()
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
 }
 
 fn image_mime(path: &Path) -> Result<&'static str, String> {
@@ -316,7 +546,29 @@ fn clipboard_file_paths() -> Result<Vec<String>, String> {
         let pasteboard = objc2_app_kit::NSPasteboard::generalPasteboard();
         Ok(read_file_urls(&pasteboard))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let output = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-STA",
+                "-Command",
+                "Add-Type -AssemblyName System.Windows.Forms; $files = [System.Windows.Forms.Clipboard]::GetFileDropList(); if ($files) { $files | ForEach-Object { $_ } }",
+            ])
+            .output()
+            .map_err(|error| format!("读取剪贴板失败：{error}"))?;
+        if !output.status.success() {
+            return Ok(Vec::new());
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        Ok(text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(ToString::to_string)
+            .collect())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Err("当前平台暂不支持读取系统文件剪贴板".to_string())
     }
@@ -358,7 +610,30 @@ fn set_clipboard_file_paths(paths: &[String]) -> Result<(), String> {
         let pasteboard = objc2_app_kit::NSPasteboard::generalPasteboard();
         write_file_urls(&pasteboard, paths)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        if paths.is_empty() {
+            return Err("没有可复制的文件".to_string());
+        }
+        let joined = paths
+            .iter()
+            .map(|p| format!("'{}'", p.replace('\'', "''")))
+            .collect::<Vec<_>>()
+            .join(",");
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $sc = New-Object System.Collections.Specialized.StringCollection; @({joined}) | ForEach-Object {{ [void]$sc.Add($_) }}; [System.Windows.Forms.Clipboard]::SetFileDropList($sc)"
+        );
+        let output = Command::new("powershell")
+            .args(["-NoProfile", "-STA", "-Command", &script])
+            .output()
+            .map_err(|error| format!("写入剪贴板失败：{error}"))?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err("写入系统剪贴板失败".to_string())
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = paths;
         Err("当前平台暂不支持写入系统文件剪贴板".to_string())
@@ -589,6 +864,12 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
                 l(lang, "选择文件夹…", "Choose Folder…"),
                 Some("CmdOrCtrl+O"),
             )?,
+            &action(
+                app,
+                "file:quick-open",
+                l(lang, "快速打开…", "Quick Open…"),
+                Some("CmdOrCtrl+P"),
+            )?,
             &action(app, "file:new-entry", l(lang, "新建文件 / 文件夹…", "New File / Folder…"), Some("CmdOrCtrl+Shift+N"))?,
             &action(app, "file:guide", l(lang, "使用指南", "Guide"), Some("CmdOrCtrl+Shift+H"))?,
             &PredefinedMenuItem::separator(app)?,
@@ -596,8 +877,20 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
             &action(
                 app,
                 "file:export-pdf",
-                l(lang, "导出 PDF…", "Export PDF…"),
+                l(lang, "导出…", "Export…"),
                 Some("CmdOrCtrl+Shift+E"),
+            )?,
+            &action(
+                app,
+                "file:export-html",
+                l(lang, "导出 HTML…", "Export HTML…"),
+                None,
+            )?,
+            &action(
+                app,
+                "file:export-tex",
+                l(lang, "导出 LaTeX (.tex)…", "Export LaTeX (.tex)…"),
+                None,
             )?,
             &PredefinedMenuItem::separator(app)?,
             &action(
@@ -621,6 +914,15 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::copy(app, Some(l(lang, "拷贝", "Copy")))?,
             &PredefinedMenuItem::paste(app, Some(l(lang, "粘贴", "Paste")))?,
             &PredefinedMenuItem::select_all(app, Some(l(lang, "全选", "Select All")))?,
+            &PredefinedMenuItem::separator(app)?,
+            &action(app, "edit:find", l(lang, "查找…", "Find…"), Some("CmdOrCtrl+F"))?,
+            &action(app, "edit:replace", l(lang, "查找与替换…", "Find & Replace…"), Some("CmdOrCtrl+Alt+F"))?,
+            &action(
+                app,
+                "edit:global-search",
+                l(lang, "全局搜索…", "Search in Workspace…"),
+                Some("CmdOrCtrl+Shift+F"),
+            )?,
         ],
     )?;
 
@@ -638,6 +940,16 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
         &[
             &action(app, "view:live", l(lang, "实时渲染", "Live Preview"), Some("CmdOrCtrl+1"))?,
             &action(app, "view:split", l(lang, "左右对照", "Split View"), Some("CmdOrCtrl+2"))?,
+            &action(app, "view:source", l(lang, "源代码模式", "Source Code Mode"), Some("CmdOrCtrl+3"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &action(app, "view:focus", l(lang, "专注模式", "Focus Mode"), Some("F8"))?,
+            &action(app, "view:typewriter", l(lang, "打字机模式", "Typewriter Mode"), Some("F9"))?,
+            &action(
+                app,
+                "view:sidebar",
+                l(lang, "显示 / 隐藏侧栏", "Toggle Sidebar"),
+                Some("CmdOrCtrl+Shift+B"),
+            )?,
             &PredefinedMenuItem::separator(app)?,
             &action(
                 app,
@@ -653,12 +965,13 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
         l(lang, "段落", "Paragraph"),
         true,
         &[
-            &action(app, "para:h1", l(lang, "标题 1", "Heading 1"), None)?,
-            &action(app, "para:h2", l(lang, "标题 2", "Heading 2"), None)?,
-            &action(app, "para:h3", l(lang, "标题 3", "Heading 3"), None)?,
-            &action(app, "para:h4", l(lang, "标题 4", "Heading 4"), None)?,
-            &action(app, "para:h5", l(lang, "标题 5", "Heading 5"), None)?,
-            &action(app, "para:h6", l(lang, "标题 6", "Heading 6"), None)?,
+            &action(app, "para:h1", l(lang, "标题 1", "Heading 1"), Some("CmdOrCtrl+Alt+1"))?,
+            &action(app, "para:h2", l(lang, "标题 2", "Heading 2"), Some("CmdOrCtrl+Alt+2"))?,
+            &action(app, "para:h3", l(lang, "标题 3", "Heading 3"), Some("CmdOrCtrl+Alt+3"))?,
+            &action(app, "para:h4", l(lang, "标题 4", "Heading 4"), Some("CmdOrCtrl+Alt+4"))?,
+            &action(app, "para:h5", l(lang, "标题 5", "Heading 5"), Some("CmdOrCtrl+Alt+5"))?,
+            &action(app, "para:h6", l(lang, "标题 6", "Heading 6"), Some("CmdOrCtrl+Alt+6"))?,
+            &action(app, "para:p", l(lang, "正文段落", "Paragraph"), Some("CmdOrCtrl+Alt+0"))?,
             &PredefinedMenuItem::separator(app)?,
             &action(app, "para:ul", l(lang, "无序列表", "Bullet List"), None)?,
             &action(app, "para:ol", l(lang, "有序列表", "Numbered List"), None)?,
@@ -667,11 +980,19 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::separator(app)?,
             &action(
                 app,
+                "para:math",
+                l(lang, "公式块", "Math Block"),
+                Some("CmdOrCtrl+Shift+M"),
+            )?,
+            &action(
+                app,
                 "para:code",
                 l(lang, "代码块…", "Code Block…"),
                 Some("CmdOrCtrl+Alt+C"),
             )?,
-            &action(app, "para:table", l(lang, "表格…", "Table…"), None)?,
+            &action(app, "para:table", l(lang, "表格…", "Table…"), Some("CmdOrCtrl+Alt+T"))?,
+            &action(app, "para:mermaid", l(lang, "Mermaid 图表", "Mermaid Diagram"), None)?,
+            &action(app, "para:callout", l(lang, "提示框 / 定理", "Callout Block"), None)?,
             &action(app, "para:hr", l(lang, "分隔线", "Divider"), None)?,
         ],
     )?;
@@ -684,8 +1005,11 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
             &action(app, "format:bold", l(lang, "加粗", "Bold"), Some("CmdOrCtrl+B"))?,
             &action(app, "format:italic", l(lang, "斜体", "Italic"), Some("CmdOrCtrl+I"))?,
             &action(app, "format:underline", l(lang, "下划线", "Underline"), Some("CmdOrCtrl+U"))?,
-            &action(app, "format:strike", l(lang, "删除线", "Strikethrough"), None)?,
-            &action(app, "format:code", l(lang, "行内代码", "Inline Code"), None)?,
+            &action(app, "format:strike", l(lang, "删除线", "Strikethrough"), Some("CmdOrCtrl+Shift+X"))?,
+            &action(app, "format:code", l(lang, "行内代码", "Inline Code"), Some("CmdOrCtrl+`"))?,
+            &action(app, "format:link", l(lang, "超链接", "Hyperlink"), Some("CmdOrCtrl+K"))?,
+            &action(app, "format:image", l(lang, "图片", "Image"), Some("CmdOrCtrl+Shift+I"))?,
+            &action(app, "format:clear", l(lang, "清除格式", "Clear Format"), None)?,
             &PredefinedMenuItem::separator(app)?,
             &action(
                 app,
@@ -715,6 +1039,8 @@ fn build_menu(app: &AppHandle<Wry>, lang: &str) -> tauri::Result<Menu<Wry>> {
             &action(app, "theme:dark", l(lang, "深色", "Dark"), None)?,
             &action(app, "theme:ink", l(lang, "水墨", "Ink"), None)?,
             &action(app, "theme:mono", l(lang, "等宽", "Mono"), None)?,
+            &action(app, "theme:sage", l(lang, "青苔", "Sage"), None)?,
+            &action(app, "theme:dusk", l(lang, "暮蓝", "Dusk"), None)?,
         ],
     )?;
 
@@ -937,6 +1263,44 @@ fn export_pdf(html: String, path: String) -> Result<String, String> {
     Ok(path)
 }
 
+#[tauri::command]
+fn export_html(html: String, path: String) -> Result<String, String> {
+    fs::write(&path, html.as_bytes()).map_err(|error| format!("写入 HTML 失败：{error}"))?;
+    Ok(path)
+}
+
+#[tauri::command]
+fn export_text_file(content: String, path: String) -> Result<String, String> {
+    fs::write(&path, content.as_bytes()).map_err(|error| format!("写入文件失败：{error}"))?;
+    Ok(path)
+}
+
+#[tauri::command]
+fn export_docx(markdown: String, path: String, cwd: Option<String>) -> Result<String, String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_nanos())
+        .unwrap_or(0);
+    let temp = std::env::temp_dir().join(format!("inklet-{}-{stamp}.md", std::process::id()));
+    fs::write(&temp, markdown.as_bytes()).map_err(|error| format!("写入临时文件失败：{error}"))?;
+
+    let mut cmd = Command::new("pandoc");
+    cmd.arg(&temp).arg("-o").arg(&path);
+    if let Some(dir) = cwd {
+        if Path::new(&dir).is_dir() {
+            cmd.current_dir(dir);
+        }
+    }
+    let output = cmd.output();
+    let _ = fs::remove_file(&temp);
+
+    match output {
+        Ok(res) if res.status.success() => Ok(path),
+        Ok(res) => Err(format!("pandoc 转换失败：{}", String::from_utf8_lossy(&res.stderr).trim())),
+        Err(_) => Err("导出 Word (.docx) 需要本机安装 pandoc（https://pandoc.org）".to_string()),
+    }
+}
+
 /// Gives the running app the icon from `icons/icon.png`.
 ///
 /// macOS reads a Dock icon from the `.app` bundle's Info.plist, and `tauri dev`
@@ -996,6 +1360,7 @@ fn main() {
         .manage(UiLanguage(Mutex::new("zh".to_string())))
         .manage(PendingOpen(Mutex::new(Vec::new())))
         .manage(terminal::Terminals::default())
+        .manage(watcher::Watchers::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.state::<CloseGuard>().blocks_window(window.label()) {
@@ -1022,6 +1387,16 @@ fn main() {
             new_window,
             set_language,
             export_pdf,
+            export_html,
+            export_text_file,
+            export_docx,
+            save_image_data,
+            search_workspace,
+            list_custom_themes,
+            open_themes_dir,
+            reveal_in_file_manager,
+            watcher::watch_workspace,
+            watcher::unwatch_workspace,
             resolve_open_target,
             take_pending_open,
             open_external,
@@ -1212,6 +1587,54 @@ mod tests {
         let bytes = fs::read(&target).expect("read pdf");
         assert!(bytes.starts_with(b"%PDF"), "output is not a PDF");
         assert!(bytes.len() > 500, "PDF suspiciously small: {}", bytes.len());
+    }
+
+    #[test]
+    fn exports_a_standalone_html_file() {
+        let sandbox = Sandbox::new();
+        let target = sandbox.0.join("out.html");
+        let html = "<!doctype html><html><body><h1>InkLet</h1></body></html>".to_string();
+        let written = export_html(html.clone(), target.to_string_lossy().to_string())
+            .expect("html export");
+        assert_eq!(written, target.to_string_lossy());
+        assert_eq!(fs::read_to_string(&target).expect("read html"), html);
+    }
+
+    #[test]
+    fn decode_base64_round_trips() {
+        let samples: &[&[u8]] = &[b"", b"f", b"fo", b"foo", b"foobar", &[0, 255, 16, 42]];
+        for sample in samples {
+            let enc = base64(sample);
+            let dec = decode_base64(&enc).expect("decode");
+            assert_eq!(&dec[..], *sample);
+        }
+        assert!(decode_base64("abc").is_err());
+    }
+
+    #[test]
+    fn saves_pasted_image_data_and_avoids_overwrite() {
+        let sandbox = Sandbox::new();
+        let data = base64(b"\x89PNG\r\n\x1a\nfake");
+        let first = save_image_data(sandbox.root(), "assets".into(), "shot.png".into(), data.clone())
+            .expect("first save");
+        let second = save_image_data(sandbox.root(), "assets".into(), "shot.png".into(), data)
+            .expect("second save");
+        assert_eq!(first, "assets/shot.png");
+        assert_eq!(second, "assets/shot copy.png");
+        assert!(sandbox.0.join(&first).is_file());
+        assert!(sandbox.0.join(&second).is_file());
+    }
+
+    #[test]
+    fn searches_text_across_workspace_files() {
+        let sandbox = Sandbox::new();
+        sandbox.write("a.md", "# Title\nHello InkLet\n");
+        sandbox.write("sub/b.md", "Another inklet line\n");
+        sandbox.write("bin.png", "InkLet binary");
+        let hits = search_workspace(sandbox.root(), "inklet".into(), false).expect("search");
+        assert_eq!(hits.len(), 2);
+        assert!(hits.iter().any(|h| h.rel == "a.md" && h.line == 2));
+        assert!(hits.iter().any(|h| h.rel == "sub/b.md" && h.line == 1));
     }
 
     #[test]

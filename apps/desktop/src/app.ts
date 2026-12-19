@@ -1,24 +1,47 @@
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { invoke } from '@tauri-apps/api/core';
-import { parseDocument, renderHTML } from '@inklet/academic-md-core';
+import { parseDocument, renderHTML, renderLaTeX } from '@inklet/academic-md-core';
 import { CODE_LANGUAGES, highlightCode } from './highlight.js';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { ParsedDocument } from '@inklet/academic-md-core';
 import {
   bumpMathGeneration,
   createEditor,
+  EMPTY_SEARCH_QUERY,
+  findAllMatches,
   jumpToPosition,
   refreshDecorations,
+  replaceAllMatches,
   replaceDocument,
+  replaceMatch,
+  setActiveMatch,
   setEditorMode,
+  setFocusMode,
+  setSearchQuery,
+  setSourceStyle,
+  setTypewriterMode,
+  type SearchMatch,
+  type SearchQuery,
 } from '@inklet/editor-ui';
 import { createMathRenderer } from '@inklet/math-render';
 import { GUIDE } from './guide.js';
 import { STRINGS, type Lang, type Strings } from './i18n.js';
-import { insertText as insertTextSpec, toggleLinePrefix, wrapInFence, wrapSelection } from './formatting.js';
-import { imageTargets, printDocument } from './export.js';
-import { buildTable } from './formatting.js';
+import {
+  buildTable,
+  clearInlineFormatting,
+  clearLineHeading,
+  insertImage,
+  insertLink,
+  insertMathBlock,
+  insertText as insertTextSpec,
+  toggleLinePrefix,
+  wrapInFence,
+  wrapSelection,
+} from './formatting.js';
+import { imageTargets, printDocument, type ExportOptions } from './export.js';
+import { fmtShortcut } from './platform.js';
+import { computeDocStats } from './stats.js';
 import { resolveLink } from './links.js';
 import { TerminalPanel } from './terminal.js';
 import * as ws from './workspace.js';
@@ -88,10 +111,19 @@ const settingsTitle = must('settingsTitle');
 const catEditor = must<HTMLButtonElement>('catEditor');
 const catLook = must<HTMLButtonElement>('catLook');
 const catKeys = must<HTMLButtonElement>('catKeys');
+const catEditorLabel = must('catEditorLabel');
+const catLookLabel = must('catLookLabel');
+const catKeysLabel = must('catKeysLabel');
 const settingEditorSize = must('settingEditorSize');
 const settingLeading = must('settingLeading');
 const settingParaGap = must('settingParaGap');
 const settingPageMargin = must('settingPageMargin');
+const settingFocusMode = must('settingFocusMode');
+const settingTypewriterMode = must('settingTypewriterMode');
+const settingAutoSave = must('settingAutoSave');
+const toggleFocusMode = must<HTMLButtonElement>('toggleFocusMode');
+const toggleTypewriterMode = must<HTMLButtonElement>('toggleTypewriterMode');
+const toggleAutoSave = must<HTMLButtonElement>('toggleAutoSave');
 const editorValue = must('editorValue');
 const leadingValue = must('leadingValue');
 const paraGapValue = must('paraGapValue');
@@ -114,8 +146,99 @@ const themeSlate = must<HTMLButtonElement>('themeSlate');
 const themeDark = must<HTMLButtonElement>('themeDark');
 const themeInk = must<HTMLButtonElement>('themeInk');
 const themeMono = must<HTMLButtonElement>('themeMono');
+const themeSage = must<HTMLButtonElement>('themeSage');
+const themeDusk = must<HTMLButtonElement>('themeDusk');
 const langZh = must<HTMLButtonElement>('langZh');
 const langEn = must<HTMLButtonElement>('langEn');
+
+const titleSidebarToggle = must<HTMLButtonElement>('titleSidebarToggle');
+const modeLiveBtn = must<HTMLButtonElement>('modeLiveBtn');
+const modeSplitBtn = must<HTMLButtonElement>('modeSplitBtn');
+const modeSourceBtn = must<HTMLButtonElement>('modeSourceBtn');
+const quickOpenBtn = must<HTMLButtonElement>('quickOpenBtn');
+const globalSearchBtn = must<HTMLButtonElement>('globalSearchBtn');
+const findBtn = must<HTMLButtonElement>('findBtn');
+const focusModeBtn = must<HTMLButtonElement>('focusModeBtn');
+const typewriterModeBtn = must<HTMLButtonElement>('typewriterModeBtn');
+const settingsBtn = must<HTMLButtonElement>('settingsBtn');
+
+const settingImageDir = must('settingImageDir');
+const imageDirInput = must<HTMLInputElement>('imageDirInput');
+const settingCustomThemes = must('settingCustomThemes');
+const customThemeList = must('customThemeList');
+const refreshThemesBtn = must<HTMLButtonElement>('refreshThemesBtn');
+const openThemesDirBtn = must<HTMLButtonElement>('openThemesDirBtn');
+
+const globalSearchPanel = must('globalSearchPanel');
+const globalSearchInput = must<HTMLInputElement>('globalSearchInput');
+const globalSearchCase = must<HTMLButtonElement>('globalSearchCase');
+const globalSearchCount = must('globalSearchCount');
+const globalSearchList = must('globalSearchList');
+const globalSearchHint = must('globalSearchHint');
+
+const exportPanel = must('exportPanel');
+const exportTitle = must('exportTitle');
+const exportFormatLabel = must('exportFormatLabel');
+const exportFormatSeg = must('exportFormatSeg');
+const exportStyleRow = must('exportStyleRow');
+const exportStyleLabel = must('exportStyleLabel');
+const exportStyleSeg = must('exportStyleSeg');
+const exportStylePrintBtn = must<HTMLButtonElement>('exportStylePrintBtn');
+const exportStyleThemeBtn = must<HTMLButtonElement>('exportStyleThemeBtn');
+const exportPaperRow = must('exportPaperRow');
+const exportPaperLabel = must('exportPaperLabel');
+const exportPaperSeg = must('exportPaperSeg');
+const exportTocRow = must('exportTocRow');
+const exportTocLabel = must('exportTocLabel');
+const exportTocToggle = must<HTMLButtonElement>('exportTocToggle');
+const exportPageNumRow = must('exportPageNumRow');
+const exportPageNumLabel = must('exportPageNumLabel');
+const exportPageNumToggle = must<HTMLButtonElement>('exportPageNumToggle');
+const exportConfirm = must<HTMLButtonElement>('exportConfirm');
+const exportCancel = must<HTMLButtonElement>('exportCancel');
+
+const kbdOpen = must('kbdOpen');
+const kbdQuickOpen = must('kbdQuickOpen');
+const kbdSettings = must('kbdSettings');
+
+const treeFilterWrap = must('treeFilterWrap');
+const treeFilterInput = must<HTMLInputElement>('treeFilter');
+const treeFilterClear = must<HTMLButtonElement>('treeFilterClear');
+
+const findBar = must('findBar');
+const findToggleReplace = must<HTMLButtonElement>('findToggleReplace');
+const findInput = must<HTMLInputElement>('findInput');
+const findCase = must<HTMLButtonElement>('findCase');
+const findWord = must<HTMLButtonElement>('findWord');
+const findRegex = must<HTMLButtonElement>('findRegex');
+const findCount = must('findCount');
+const findPrev = must<HTMLButtonElement>('findPrev');
+const findNext = must<HTMLButtonElement>('findNext');
+const findClose = must<HTMLButtonElement>('findClose');
+const findReplaceRow = must('findReplaceRow');
+const replaceInput = must<HTMLInputElement>('replaceInput');
+const replaceOne = must<HTMLButtonElement>('replaceOne');
+const replaceAll = must<HTMLButtonElement>('replaceAll');
+
+const quickOpenPanel = must('quickOpenPanel');
+const quickOpenInput = must<HTMLInputElement>('quickOpenInput');
+const quickOpenList = must('quickOpenList');
+const quickOpenHint = must('quickOpenHint');
+const quickOpenHintMode = must('quickOpenHintMode');
+
+const statsPopover = must('statsPopover');
+const statsTitle = must('statsTitle');
+const statsGrid = must('statsGrid');
+const wordCountBtn = must<HTMLButtonElement>('wordCountBtn');
+const writingModeBadges = must('writingModeBadges');
+
+const emptyGuide = must<HTMLButtonElement>('emptyGuide');
+const recentWrap = must('recentWrap');
+const recentTitle = must('recentTitle');
+const recentList = must('recentList');
+const emptyHintOpen = must('emptyHintOpen');
+const emptyHintQuickOpen = must('emptyHintQuickOpen');
+const emptyHintSettings = must('emptyHintSettings');
 
 const unsupportedState = must('unsupportedState');
 const mediaState = must('mediaState');
@@ -168,14 +291,23 @@ const terminal = ws.isDesktopShell
     }))
   : null;
 
-type Mode = 'live' | 'split';
+type Mode = 'live' | 'split' | 'source';
 /**
  * The built-in themes. Each is one block of tokens in `styles.css` under
  * `:root[data-theme="…"]`; the document, the chrome and the code tokens all read
  * from those variables, so a theme is a set of tokens and nothing else.
  */
-const THEMES = ['light', 'sepia', 'slate', 'dark', 'ink', 'mono'] as const;
+const THEMES = ['light', 'sepia', 'slate', 'dark', 'ink', 'mono', 'sage', 'dusk'] as const;
 type Theme = (typeof THEMES)[number];
+
+const DARK_THEMES = new Set<Theme>(['dark', 'dusk']);
+const RECENT_KEY = 'inklet.recent';
+const MAX_RECENT = 6;
+
+const MOON_SVG =
+  '<svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M12.9 9.7A5.2 5.2 0 1 1 6.3 3.1a4.1 4.1 0 0 0 6.6 6.6Z" /></svg>';
+const SUN_SVG =
+  '<svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3" /><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" /></svg>';
 
 function isTheme(value: unknown): value is Theme {
   return typeof value === 'string' && (THEMES as readonly string[]).includes(value);
@@ -251,6 +383,11 @@ interface Settings {
   /** Sidebar width in px; 0 keeps it collapsed. */
   readonly sidebarWidth: number;
   readonly language: 'zh' | 'en';
+  readonly focusMode: boolean;
+  readonly typewriterMode: boolean;
+  readonly autoSave: boolean;
+  readonly imageAssetDir: string;
+  readonly customThemeId: string | null;
 }
 
 function loadSettings(): Settings {
@@ -258,8 +395,6 @@ function loadSettings(): Settings {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as Partial<Settings>;
-      // Up to version 1 the gap defaulted to 0.35em, which was invisible next to
-      // a 1.6 leading; keeping that value would make the new spacing look broken.
       const storedGap = saved.version === SETTINGS_VERSION ? Number(saved.paraGap) : DEFAULT_PARA_GAP;
       return {
         version: SETTINGS_VERSION,
@@ -280,12 +415,19 @@ function loadSettings(): Settings {
           Math.max(0, Number(saved.sidebarWidth) || DEFAULT_SIDEBAR_WIDTH)
         ),
         language: saved.language === 'en' ? 'en' : 'zh',
+        focusMode: saved.focusMode === true,
+        typewriterMode: saved.typewriterMode === true,
+        autoSave: saved.autoSave === true,
+        imageAssetDir:
+          typeof saved.imageAssetDir === 'string' && saved.imageAssetDir.trim()
+            ? saved.imageAssetDir.trim()
+            : 'assets',
+        customThemeId: typeof saved.customThemeId === 'string' ? saved.customThemeId : null,
       };
     }
   } catch {
     /* corrupt or unavailable storage: fall through to defaults */
   }
-  // Light and Chinese are the product defaults; the OS preference is not used.
   return {
     version: SETTINGS_VERSION,
     theme: 'light',
@@ -296,6 +438,11 @@ function loadSettings(): Settings {
     pageMargin: DEFAULT_PAGE_MARGIN,
     sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
     language: 'zh',
+    focusMode: false,
+    typewriterMode: false,
+    autoSave: false,
+    imageAssetDir: 'assets',
+    customThemeId: null,
   };
 }
 
@@ -321,6 +468,8 @@ function applyChromeLanguage(): void {
   themeDark.textContent = strings.dark;
   themeInk.textContent = strings.ink;
   themeMono.textContent = strings.mono;
+  themeSage.textContent = strings.sage;
+  themeDusk.textContent = strings.dusk;
   settingFont.textContent = strings.fontSize;
   settingLanguage.textContent = strings.language;
   langZh.textContent = '中文';
@@ -333,6 +482,67 @@ function applyChromeLanguage(): void {
   sidebarResizerEl.title = strings.resizerHint;
   sidebarToggle.title = strings.showSidebar;
   sidebarToggle.setAttribute('aria-label', strings.showSidebar);
+  titleSidebarToggle.title = `${strings.toggleSidebar} (${fmtShortcut('⌘⇧B')})`;
+  titleSidebarToggle.setAttribute('aria-label', strings.toggleSidebar);
+  modeLiveBtn.textContent = strings.modeLiveShort;
+  modeSplitBtn.textContent = strings.modeSplitShort;
+  modeSourceBtn.textContent = strings.modeSourceShort;
+  quickOpenBtn.title = `${strings.quickOpen} (${fmtShortcut('⌘P')})`;
+  quickOpenBtn.setAttribute('aria-label', strings.quickOpen);
+  globalSearchBtn.title = `${strings.globalSearch} (${fmtShortcut('⌘⇧F')})`;
+  globalSearchBtn.setAttribute('aria-label', strings.globalSearch);
+  findBtn.title = `${strings.find} (${fmtShortcut('⌘F')})`;
+  findBtn.setAttribute('aria-label', strings.find);
+  focusModeBtn.title = `${strings.focusMode} (F8)`;
+  focusModeBtn.setAttribute('aria-label', strings.focusMode);
+  typewriterModeBtn.title = `${strings.typewriterMode} (F9)`;
+  typewriterModeBtn.setAttribute('aria-label', strings.typewriterMode);
+  settingsBtn.title = `${strings.openSettings} (${fmtShortcut('⌘,')})`;
+  settingsBtn.setAttribute('aria-label', strings.openSettings);
+  kbdOpen.textContent = fmtShortcut('⌘O');
+  kbdQuickOpen.textContent = fmtShortcut('⌘P');
+  kbdSettings.textContent = fmtShortcut('⌘,');
+  globalSearchInput.placeholder = strings.globalSearchPlaceholder;
+  globalSearchCase.title = strings.matchCase;
+  globalSearchHint.textContent = strings.globalSearchHint;
+  exportTitle.textContent = strings.exportTitle;
+  exportFormatLabel.textContent = strings.exportFormat;
+  exportStyleLabel.textContent = strings.exportStyle;
+  exportStylePrintBtn.textContent = strings.exportStylePrint;
+  exportStyleThemeBtn.textContent = strings.exportStyleTheme;
+  exportPaperLabel.textContent = strings.exportPaper;
+  exportTocLabel.textContent = strings.exportToc;
+  exportPageNumLabel.textContent = strings.exportPageNumbers;
+  exportConfirm.textContent = strings.exportRun;
+  exportCancel.textContent = strings.cancel;
+  settingImageDir.textContent = strings.imageAssetDir;
+  imageDirInput.value = settings.imageAssetDir;
+  settingCustomThemes.textContent = strings.customThemes;
+  refreshThemesBtn.textContent = strings.refreshThemes;
+  openThemesDirBtn.textContent = strings.openThemesDir;
+  treeFilterInput.placeholder = strings.treeFilterPlaceholder;
+  treeFilterClear.title = strings.clearFilter;
+  findInput.placeholder = strings.findPlaceholder;
+  replaceInput.placeholder = strings.replacePlaceholder;
+  findCase.title = strings.matchCase;
+  findWord.title = strings.wholeWord;
+  findRegex.title = strings.regexpMode;
+  findPrev.title = strings.prevMatch;
+  findNext.title = strings.nextMatch;
+  replaceOne.textContent = strings.replaceOne;
+  replaceAll.textContent = strings.replaceAll;
+  findToggleReplace.title = strings.toggleReplace;
+  findClose.title = strings.close;
+  quickOpenInput.placeholder = strings.quickOpenPlaceholder;
+  quickOpenHint.textContent = strings.quickOpenHintFiles;
+  quickOpenHintMode.textContent = strings.quickOpenHintHeadings;
+  statsTitle.textContent = strings.statsTitle;
+  wordCountBtn.title = strings.statsTitle;
+  emptyGuide.textContent = strings.guideTitle;
+  recentTitle.textContent = strings.recentFolders;
+  emptyHintOpen.textContent = strings.emptyHintOpen;
+  emptyHintQuickOpen.textContent = strings.emptyHintQuickOpen;
+  emptyHintSettings.textContent = strings.emptyHintSettings;
   terminalTitle.textContent = strings.terminal;
   terminalToggle.title = strings.terminalOpen;
   terminalToggle.setAttribute('aria-label', strings.terminalOpen);
@@ -359,17 +569,82 @@ function persistSettings(): void {
   }
 }
 
-function applyTheme(theme: Theme): void {
-  settings = { ...settings, theme };
+function applyTheme(theme: Theme, keepCustom = false): void {
+  settings = { ...settings, theme, customThemeId: keepCustom ? settings.customThemeId : null };
+  if (!keepCustom) {
+    document.getElementById('inkCustomTheme')?.remove();
+  }
   document.documentElement.dataset['theme'] = theme;
-  // The toolbar button is a shortcut for the one distinction that changes the
-  // whole look (dark vs everything else), not a fifth theme.
-  const dark = theme === 'dark';
-  themeToggle.textContent = dark ? '☀' : '☾';
+  const dark = DARK_THEMES.has(theme);
+  themeToggle.innerHTML = dark ? SUN_SVG : MOON_SVG;
   themeToggle.title = dark ? t().switchToLight : t().switchToDark;
   persistSettings();
   syncSettingsUi();
+  renderCustomThemes();
 }
+
+let customThemes: ws.CustomTheme[] = [];
+
+function applyCustomTheme(theme: ws.CustomTheme | null): void {
+  let styleEl = document.getElementById('inkCustomTheme') as HTMLStyleElement | null;
+  if (!theme) {
+    styleEl?.remove();
+    settings = { ...settings, customThemeId: null };
+    persistSettings();
+    renderCustomThemes();
+    return;
+  }
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'inkCustomTheme';
+    document.head.append(styleEl);
+  }
+  styleEl.textContent = theme.css;
+  settings = { ...settings, customThemeId: theme.id };
+  persistSettings();
+  renderCustomThemes();
+}
+
+function renderCustomThemes(): void {
+  customThemeList.replaceChildren();
+  if (customThemes.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'custom-theme-empty';
+    empty.textContent = t().customThemesEmpty;
+    customThemeList.append(empty);
+    return;
+  }
+  for (const theme of customThemes) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = settings.customThemeId === theme.id ? 'custom-theme-chip active' : 'custom-theme-chip';
+    btn.textContent = theme.name;
+    btn.addEventListener('click', () => {
+      applyCustomTheme(settings.customThemeId === theme.id ? null : theme);
+    });
+    customThemeList.append(btn);
+  }
+}
+
+async function loadCustomThemes(): Promise<void> {
+  customThemes = await ws.listCustomThemes().catch(() => []);
+  renderCustomThemes();
+  if (settings.customThemeId) {
+    const found = customThemes.find((item) => item.id === settings.customThemeId);
+    if (found) applyCustomTheme(found);
+  }
+}
+
+imageDirInput.addEventListener('change', () => {
+  const cleaned = imageDirInput.value.trim().replace(/^\/+|\/+$/g, '') || 'assets';
+  imageDirInput.value = cleaned;
+  settings = { ...settings, imageAssetDir: cleaned };
+  persistSettings();
+});
+refreshThemesBtn.addEventListener('click', () => void loadCustomThemes());
+openThemesDirBtn.addEventListener('click', () => {
+  void ws.openThemesDir().catch((error: unknown) => showToast(t().fileOpFailed(String(error)), 'error'));
+});
 
 /** Scales the application chrome only; the document keeps its own size. */
 function applyUiScale(scale: number): void {
@@ -451,10 +726,16 @@ function syncSettingsUi(): void {
   settingLeading.textContent = t().leading;
   settingParaGap.textContent = t().paraGap;
   settingPageMargin.textContent = t().pageMargin;
+  settingFocusMode.textContent = t().focusMode;
+  settingTypewriterMode.textContent = t().typewriterMode;
+  settingAutoSave.textContent = t().autoSave;
   settingAppearance.textContent = t().appearance;
-  catEditor.textContent = t().catEditor;
-  catLook.textContent = t().catLook;
-  catKeys.textContent = t().catKeys;
+  catEditorLabel.textContent = t().catEditor;
+  catLookLabel.textContent = t().catLook;
+  catKeysLabel.textContent = t().catKeys;
+  toggleFocusMode.setAttribute('aria-checked', String(settings.focusMode));
+  toggleTypewriterMode.setAttribute('aria-checked', String(settings.typewriterMode));
+  toggleAutoSave.setAttribute('aria-checked', String(settings.autoSave));
   renderShortcuts();
   for (const button of setTheme.querySelectorAll<HTMLButtonElement>('button')) {
     button.classList.toggle('active', button.dataset['theme'] === settings.theme);
@@ -586,18 +867,27 @@ for (const button of [catEditor, catLook, catKeys]) {
 function renderShortcuts(): void {
   const rows: ReadonlyArray<readonly [string, string]> = [
     ['⌘S', t().save],
-    ['⌘W', t().shortcutCloseTab],
-    ['⌘N', t().shortcutNewWindow],
     ['⌘O', t().openFolder],
-    ['⌘1 / ⌘2', `${t().livePreview} / ${t().splitView}`],
+    ['⌘P', t().shortcutQuickOpen],
+    ['⌘⇧F', t().shortcutGlobalSearch],
+    ['⌘F / ⌘⌥F', `${t().shortcutFind} / ${t().shortcutFindReplace}`],
+    ['⌘1 / ⌘2 / ⌘3', `${t().modeLiveShort} / ${t().modeSplitShort} / ${t().modeSourceShort}`],
+    ['F8 / F9', `${t().shortcutFocus} / ${t().shortcutTypewriter}`],
+    ['⌘⇧B', t().shortcutSidebar],
     ['⌘+ / ⌘−', `${t().editorSize} + −`],
-    ['⌘⌥C', `${t().codeTitle}`],
+    ['⌘B / ⌘I', `${t().shortcutBold} / ${t().shortcutItalic}`],
+    ['⌘K', t().shortcutLink],
+    ['⌘⇧M', t().shortcutMathBlock],
+    ['⌘⌥C / ⌘⌥T', `${t().codeTitle} / ${t().shortcutTable}`],
+    ['⌘⇧E', t().shortcutExportPdf],
+    ['⌘W / ⌘N', `${t().shortcutCloseTab} / ${t().shortcutNewWindow}`],
+    ['⌘⇧H', t().shortcutGuide],
   ];
   shortcutList.replaceChildren();
   for (const [keys, label] of rows) {
     if (!label) continue;
     const dt = document.createElement('dt');
-    dt.textContent = keys;
+    dt.textContent = fmtShortcut(keys);
     const dd = document.createElement('dd');
     dd.textContent = label;
     shortcutList.append(dt, dd);
@@ -617,8 +907,80 @@ applyEditorSize(settings.editorSize);
 applyTheme(settings.theme);
 applyChromeLanguage();
 themeToggle.addEventListener('click', () => {
-  applyTheme(settings.theme === 'dark' ? 'light' : 'dark');
+  applyTheme(DARK_THEMES.has(settings.theme) ? 'light' : 'dark');
 });
+titleSidebarToggle.addEventListener('click', () => {
+  if (settings.sidebarWidth === COLLAPSED_SIDEBAR) resetSidebarWidth();
+  else applySidebarWidth(COLLAPSED_SIDEBAR, true);
+});
+settingsBtn.addEventListener('click', openSettings);
+emptyGuide.addEventListener('click', showGuide);
+modeLiveBtn.addEventListener('click', () => setMode('live'));
+modeSplitBtn.addEventListener('click', () => setMode('split'));
+modeSourceBtn.addEventListener('click', () => setMode('source'));
+modeLabel.addEventListener('click', () => {
+  const order: readonly Mode[] = ['live', 'split', 'source'];
+  const next = order[(order.indexOf(state.mode) + 1) % order.length] ?? 'live';
+  setMode(next);
+});
+
+function renderModeBadges(): void {
+  writingModeBadges.replaceChildren();
+  if (settings.focusMode) {
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.className = 'mode-badge';
+    badge.textContent = t().focusMode;
+    badge.addEventListener('click', () => applyFocusMode(!settings.focusMode));
+    writingModeBadges.append(badge);
+  }
+  if (settings.typewriterMode) {
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.className = 'mode-badge';
+    badge.textContent = t().typewriterMode;
+    badge.addEventListener('click', () => applyTypewriterMode(!settings.typewriterMode));
+    writingModeBadges.append(badge);
+  }
+}
+
+function syncWritingModeButtons(): void {
+  focusModeBtn.classList.toggle('active', settings.focusMode);
+  focusModeBtn.setAttribute('aria-pressed', String(settings.focusMode));
+  typewriterModeBtn.classList.toggle('active', settings.typewriterMode);
+  typewriterModeBtn.setAttribute('aria-pressed', String(settings.typewriterMode));
+  toggleFocusMode.setAttribute('aria-checked', String(settings.focusMode));
+  toggleTypewriterMode.setAttribute('aria-checked', String(settings.typewriterMode));
+  toggleAutoSave.setAttribute('aria-checked', String(settings.autoSave));
+  renderModeBadges();
+}
+
+function applyFocusMode(enabled: boolean): void {
+  settings = { ...settings, focusMode: enabled };
+  setFocusMode(editor, enabled);
+  persistSettings();
+  syncWritingModeButtons();
+}
+
+function applyTypewriterMode(enabled: boolean): void {
+  settings = { ...settings, typewriterMode: enabled };
+  setTypewriterMode(editor, enabled);
+  persistSettings();
+  syncWritingModeButtons();
+}
+
+function applyAutoSave(enabled: boolean): void {
+  settings = { ...settings, autoSave: enabled };
+  if (!enabled) window.clearTimeout(autoSaveTimer);
+  persistSettings();
+  syncWritingModeButtons();
+}
+
+focusModeBtn.addEventListener('click', () => applyFocusMode(!settings.focusMode));
+typewriterModeBtn.addEventListener('click', () => applyTypewriterMode(!settings.typewriterMode));
+toggleFocusMode.addEventListener('click', () => applyFocusMode(!settings.focusMode));
+toggleTypewriterMode.addEventListener('click', () => applyTypewriterMode(!settings.typewriterMode));
+toggleAutoSave.addEventListener('click', () => applyAutoSave(!settings.autoSave));
 
 // ---------------------------------------------------------------- editors
 
@@ -671,8 +1033,12 @@ const editor = createEditor(editorHost, '', {
   renderMath,
   resolveImage,
   mode: 'live',
+  focusMode: settings.focusMode,
+  typewriterMode: settings.typewriterMode,
   onChange: onEditorChange,
+  onSelectionChange: onEditorSelectionChange,
 });
+syncWritingModeButtons();
 
 /**
  * The comparison pane is the *same* live-preview renderer in read-only mode.
@@ -704,7 +1070,24 @@ function syncScroll(source: 'editor' | 'preview'): void {
   to.scrollTop = (from.scrollTop / fromMax) * toMax;
 }
 
-editor.scrollDOM.addEventListener('scroll', () => syncScroll('editor'), { passive: true });
+let outlineSyncFrame = 0;
+function scheduleActiveOutlineSync(): void {
+  if (outlineSyncFrame) return;
+  outlineSyncFrame = requestAnimationFrame(() => {
+    outlineSyncFrame = 0;
+    syncActiveOutlineItem();
+  });
+}
+
+function onEditorSelectionChange(): void {
+  scheduleActiveOutlineSync();
+  if (!statsPopover.classList.contains('hidden')) renderStatsPopover();
+}
+
+editor.scrollDOM.addEventListener('scroll', () => {
+  syncScroll('editor');
+  scheduleActiveOutlineSync();
+}, { passive: true });
 
 function ensurePreviewView(): ReturnType<typeof createEditor> {
   if (previewView) return previewView;
@@ -820,7 +1203,11 @@ function editorOptions(): Parameters<typeof createEditor>[2] {
     resolveImage,
     highlightCode,
     mode: effectiveMode(),
+    focusMode: settings.focusMode,
+    typewriterMode: settings.typewriterMode,
+    sourceStyle: state.mode === 'source',
     onChange: onEditorChange,
+    onSelectionChange: onEditorSelectionChange,
     onLink: followLink,
   };
 }
@@ -828,6 +1215,7 @@ function editorOptions(): Parameters<typeof createEditor>[2] {
 // ---------------------------------------------------------------- editing
 
 let parseTimer: number | undefined;
+let autoSaveTimer: number | undefined;
 
 function onEditorChange(text: string): void {
   const doc = activeDoc();
@@ -837,8 +1225,15 @@ function onEditorChange(text: string): void {
     doc.conflict = false;
     setSaveState(t().unsaved, 'editing');
     void syncUnsavedFlag();
+    if (settings.autoSave && state.root) {
+      window.clearTimeout(autoSaveTimer);
+      autoSaveTimer = window.setTimeout(() => {
+        if (activeDoc()?.dirty) void saveActive();
+      }, 1500);
+    }
   }
   scheduleParse();
+  if (!findBar.classList.contains('hidden')) refreshSearchMatches(false);
 }
 
 function scheduleParse(): void {
@@ -880,6 +1275,7 @@ async function saveActive(): Promise<void> {
   const doc = activeDoc();
   if (!doc || doc.readonly || !state.root || !doc.dirty || doc.conflict) return;
 
+  window.clearTimeout(autoSaveTimer);
   setSaveState(t().saving, 'saving');
   const result = await ws.writeFile(state.root, doc.rel, doc.content, doc.hash);
   if (result.conflict) {
@@ -926,11 +1322,19 @@ function refreshChrome(): void {
   const elapsed = performance.now() - started;
   syncMacros(parsed);
 
-  modeLabel.textContent = state.mode === 'split' ? t().splitView : t().livePreview;
+  modeLabel.textContent =
+    state.mode === 'split'
+      ? t().splitView
+      : state.mode === 'source'
+        ? t().sourceMode
+        : t().livePreview;
+  syncModeSwitcherUi();
   renderOutline(parsed);
   renderDiagnostics(parsed);
   renderTabs();
   updateEmptyState();
+  updateWordCount(text, parsed);
+  syncTreeFilterVisibility();
   if (state.mode === 'split') syncPreview();
 
   const active = activeDoc();
@@ -989,10 +1393,61 @@ function updateEmptyState(): void {
 
   const empty = !hasDocument();
   emptyState.classList.toggle('hidden', !empty);
-  // With a workspace open but no document, a large ghost mark stands in for the
-  // "nothing selected" state instead of wording.
   emptyState.classList.toggle('watermark', empty && Boolean(state.root));
+  if (empty && !state.root) renderRecentWorkspaces();
 }
+
+let lastParsedDoc: ParsedDocument | null = null;
+let lastDocText = '';
+
+function updateWordCount(text: string, parsed: ParsedDocument): void {
+  lastParsedDoc = parsed;
+  lastDocText = text;
+  const active = activeDoc();
+  if (!active || state.media || state.unsupported) {
+    wordCountBtn.classList.add('hidden');
+    statsPopover.classList.add('hidden');
+    return;
+  }
+  const stats = computeDocStats(text, parsed);
+  wordCountBtn.textContent = t().wordCountShort(stats.words);
+  wordCountBtn.classList.remove('hidden');
+  if (!statsPopover.classList.contains('hidden')) renderStatsPopover();
+}
+
+function renderStatsPopover(): void {
+  const stats = computeDocStats(lastDocText, lastParsedDoc ?? undefined);
+  const { from, to } = editor.state.selection.main;
+  const rows: Array<[string, string]> = [
+    [t().statsWords, String(stats.words)],
+    [t().statsChars, String(stats.chars)],
+    [t().statsCharsNoSpace, String(stats.charsNoSpace)],
+    [t().statsLines, String(stats.lines)],
+    [t().statsParagraphs, String(stats.paragraphs)],
+    [t().statsHeadings, String(stats.headings)],
+    [t().statsFormulas, String(stats.inlineMath + stats.displayMath)],
+    [t().statsReading, t().readingMinutes(stats.readingMinutes)],
+  ];
+  if (from !== to) {
+    const selStats = computeDocStats(editor.state.doc.sliceString(from, to));
+    rows.unshift([t().statsSelection, `${selStats.words} / ${selStats.chars}`]);
+  }
+  statsGrid.replaceChildren();
+  for (const [label, value] of rows) {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    statsGrid.append(dt, dd);
+  }
+}
+
+wordCountBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  const willOpen = statsPopover.classList.contains('hidden');
+  statsPopover.classList.toggle('hidden', !willOpen);
+  if (willOpen) renderStatsPopover();
+});
 
 /** Headings of the current document, as a click-to-jump outline. */
 function renderOutline(parsed: ParsedDocument): void {
@@ -1008,14 +1463,36 @@ function renderOutline(parsed: ParsedDocument): void {
     const button = document.createElement('button');
     button.className = 'outline-item';
     button.dataset['level'] = String(Math.min(heading.level, 4));
+    button.dataset['from'] = String(heading.from);
     button.textContent = heading.text;
     button.title = heading.text;
     button.addEventListener('click', () => {
-      editor.dispatch({ selection: { anchor: heading.from }, scrollIntoView: true });
-      editor.focus();
+      jumpToPosition(editor, heading.from, { focus: true });
+      syncActiveOutlineItem();
     });
     outlineEl.append(button);
   }
+  syncActiveOutlineItem();
+}
+
+function syncActiveOutlineItem(): void {
+  const items = [...outlineEl.querySelectorAll<HTMLButtonElement>('.outline-item')];
+  if (items.length === 0) return;
+  const head = editor.state.selection.main.head;
+  let activeItem: HTMLButtonElement | null = null;
+  for (const item of items) {
+    const from = Number(item.dataset['from'] ?? 0);
+    if (from <= head) activeItem = item;
+    else break;
+  }
+  if (!activeItem) activeItem = items[0] ?? null;
+  for (const item of items) {
+    item.classList.toggle('active', item === activeItem);
+  }
+}
+
+function syncTreeFilterVisibility(): void {
+  treeFilterWrap.classList.toggle('hidden', state.panel !== 'files' || !state.root);
 }
 
 function setPanel(panel: 'files' | 'outline'): void {
@@ -1024,6 +1501,7 @@ function setPanel(panel: 'files' | 'outline'): void {
   outlineEl.classList.toggle('hidden', panel !== 'outline');
   panelFiles.classList.toggle('active', panel === 'files');
   panelOutline.classList.toggle('active', panel === 'outline');
+  syncTreeFilterVisibility();
 }
 
 /** Document statistics; surfaced through the status bar's hover title. */
@@ -1052,6 +1530,9 @@ function renderDiagnostics(parsed: ParsedDocument): void {
     const message = t().diagMessages[item.code] ?? item.message;
     element.textContent = `${item.code} · ${t().diagnosticRow(line, message)}`;
     element.title = item.message;
+    element.addEventListener('click', () => {
+      jumpToPosition(editor, item.from, { focus: true });
+    });
     diagsEl.append(element);
   }
   if (parsed.diagnostics.length > 3) {
@@ -1196,14 +1677,122 @@ noticeEl.addEventListener('click', () => noticeEl.classList.add('hidden'));
 
 // ---------------------------------------------------------------- tabs
 
+const SESSION_KEY = 'inklet.session';
+let draggingTabRel: string | null = null;
+
+function saveSession(): void {
+  if (!ws.isDesktopShell || ws.isDemoWorkspace()) return;
+  try {
+    window.localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        root: state.root,
+        open: state.open.filter((d) => !d.readonly).map((d) => d.rel),
+        active: activeDoc()?.readonly ? null : state.active,
+        scrollTop: Math.round(editor.scrollDOM.scrollTop),
+      })
+    );
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+async function restoreSession(): Promise<void> {
+  if (!ws.isDesktopShell || ws.isDemoWorkspace() || state.root) return;
+  try {
+    const raw = window.localStorage.getItem(SESSION_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw) as {
+      root?: string | null;
+      open?: string[];
+      active?: string | null;
+      scrollTop?: number;
+    };
+    if (!saved.root) return;
+    const opened = await useWorkspace(saved.root);
+    if (!opened) return;
+    for (const rel of saved.open ?? []) {
+      if (state.entries.some((e) => !e.isDir && e.path === rel)) {
+        await openFile(rel);
+      }
+    }
+    if (saved.active && state.open.some((d) => d.rel === saved.active)) {
+      await activate(saved.active);
+      if (saved.scrollTop && saved.scrollTop > 0) {
+        requestAnimationFrame(() => {
+          editor.scrollDOM.scrollTop = saved.scrollTop ?? 0;
+        });
+      }
+    }
+  } catch {
+    /* ignore stale session */
+  }
+}
+
+function openTabContextMenu(event: MouseEvent, rel: string): void {
+  event.preventDefault();
+  event.stopPropagation();
+  const idx = state.open.findIndex((doc) => doc.rel === rel);
+  const items: ReadonlyArray<readonly [string, (() => void | Promise<void>) | null]> = [
+    [t().closeTabLabel, () => closeDoc(rel)],
+    [
+      t().tabCloseOthers,
+      () => {
+        const others = state.open.filter((doc) => doc.rel !== rel).map((doc) => doc.rel);
+        for (const other of others) closeDoc(other);
+      },
+    ],
+    [
+      t().tabCloseRight,
+      () => {
+        const right = state.open.slice(idx + 1).map((doc) => doc.rel);
+        for (const r of right) closeDoc(r);
+      },
+    ],
+    ['sep', null],
+    [
+      t().tabCopyRelPath,
+      async () => {
+        try {
+          await navigator.clipboard.writeText(rel);
+          showToast(t().pathCopied);
+        } catch {
+          showToast(rel);
+        }
+      },
+    ],
+    ...(state.root && rel !== GUIDE_REL
+      ? [[t().tabReveal, () => ws.revealInFileManager(state.root!, rel)] as const]
+      : []),
+  ];
+  contextMenu.replaceChildren();
+  for (const [label, run] of items) {
+    if (label === 'sep') {
+      contextMenu.append(document.createElement('hr'));
+      continue;
+    }
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      hideContextMenu();
+      void run?.();
+    });
+    contextMenu.append(button);
+  }
+  const x = Math.min(event.clientX, window.innerWidth - 200);
+  const y = Math.min(event.clientY, window.innerHeight - 240);
+  contextMenu.style.left = `${Math.max(8, x)}px`;
+  contextMenu.style.top = `${Math.max(8, y)}px`;
+  contextMenu.classList.remove('hidden');
+}
+
 function renderTabs(): void {
-  // The toggle lives in the tab bar, which is rebuilt on every change, so it is
-  // re-appended first instead of being wiped with the rest.
   tabsEl.replaceChildren(
     sidebarToggle,
     ...state.open.map((doc) => {
       const tab = document.createElement('div');
       tab.className = 'tab';
+      tab.draggable = true;
       if (doc.rel === state.active) tab.classList.add('active');
       if (doc.dirty) tab.classList.add('dirty');
 
@@ -1223,6 +1812,36 @@ function renderTabs(): void {
 
       tab.append(name, close);
       tab.addEventListener('click', () => void activate(doc.rel));
+      tab.addEventListener('contextmenu', (event) => openTabContextMenu(event, doc.rel));
+      tab.addEventListener('dragstart', (event) => {
+        draggingTabRel = doc.rel;
+        event.dataTransfer?.setData('text/plain', doc.rel);
+      });
+      tab.addEventListener('dragover', (event) => {
+        if (!draggingTabRel || draggingTabRel === doc.rel) return;
+        event.preventDefault();
+        tab.classList.add('drag-over');
+      });
+      tab.addEventListener('dragleave', () => tab.classList.remove('drag-over'));
+      tab.addEventListener('drop', (event) => {
+        tab.classList.remove('drag-over');
+        if (!draggingTabRel || draggingTabRel === doc.rel) return;
+        event.preventDefault();
+        const fromIdx = state.open.findIndex((d) => d.rel === draggingTabRel);
+        const toIdx = state.open.findIndex((d) => d.rel === doc.rel);
+        draggingTabRel = null;
+        if (fromIdx < 0 || toIdx < 0) return;
+        const [moved] = state.open.splice(fromIdx, 1);
+        if (moved) state.open.splice(toIdx, 0, moved);
+        renderTabs();
+        saveSession();
+      });
+      tab.addEventListener('dragend', () => {
+        draggingTabRel = null;
+        for (const el of tabsEl.querySelectorAll('.tab.drag-over')) {
+          el.classList.remove('drag-over');
+        }
+      });
       return tab;
     })
   );
@@ -1349,29 +1968,63 @@ function buildTree(entries: readonly ws.Entry[]): TreeNode[] {
   return roots;
 }
 
+function filteredEntries(entries: readonly ws.Entry[], rawQuery: string): ws.Entry[] {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return [...entries];
+  const keep = new Set<string>();
+  for (const entry of entries) {
+    if (entry.isDir) continue;
+    if (entry.name.toLowerCase().includes(query) || entry.path.toLowerCase().includes(query)) {
+      keep.add(entry.path);
+      let parent = parentOf(entry.path);
+      while (parent) {
+        keep.add(parent);
+        parent = parentOf(parent);
+      }
+    }
+  }
+  return entries.filter((entry) => keep.has(entry.path));
+}
+
 function renderTree(): void {
-  // Re-rendering must not move the tree: clicking a file used to rebuild it and
-  // jump back to the top, which made long folders unusable.
   const scrollTop = treeEl.scrollTop;
-  const nodes = buildTree(state.entries);
-  treeEl.replaceChildren(...nodes.map((node) => renderNode(node, 0)));
-  // Without a workspace the sidebar header already says so; only report an
-  // empty folder.
+  const query = treeFilterInput.value;
+  treeFilterClear.classList.toggle('hidden', query.length === 0);
+  const visible = filteredEntries(state.entries, query);
+  const forceExpand = query.trim().length > 0;
+  const nodes = buildTree(visible);
+  treeEl.replaceChildren(...nodes.map((node) => renderNode(node, 0, forceExpand)));
   if (nodes.length === 0 && state.root) {
     const empty = document.createElement('div');
     empty.className = 'tree-empty';
-    empty.textContent = t().treeEmpty;
+    empty.textContent = forceExpand ? t().quickOpenEmpty : t().treeEmpty;
     treeEl.append(empty);
   }
   treeEl.scrollTop = scrollTop;
 }
 
-function renderNode(node: TreeNode, depth: number): HTMLElement {
+treeFilterInput.addEventListener('input', renderTree);
+treeFilterClear.addEventListener('click', () => {
+  treeFilterInput.value = '';
+  renderTree();
+  treeFilterInput.focus();
+});
+
+function fileKindTag(path: string): string {
+  if (isMarkdown(path)) return 'markdown';
+  const media = mediaKind(path);
+  if (media) return media;
+  if (isTextFile(path)) return 'text';
+  return 'other';
+}
+
+function renderNode(node: TreeNode, depth: number, forceExpand = false): HTMLElement {
   if (node.isDir) {
     const details = document.createElement('details');
     details.className = 'tree-dir';
-    details.open = expandedDirs.has(node.path);
+    details.open = forceExpand || expandedDirs.has(node.path);
     details.addEventListener('toggle', () => {
+      if (forceExpand) return;
       if (details.open) expandedDirs.add(node.path);
       else expandedDirs.delete(node.path);
     });
@@ -1380,21 +2033,20 @@ function renderNode(node: TreeNode, depth: number): HTMLElement {
     summary.dataset['path'] = node.path;
     if (state.selectedDir === node.path) summary.classList.add('selected');
     summary.style.paddingLeft = `${depth * 10 + 6}px`;
-    // Clicking a folder both toggles it (the summary's own behaviour) and makes
-    // it the paste target; the highlight is what tells the two apart.
     summary.addEventListener('click', () => selectDir(node.path));
     summary.addEventListener('contextmenu', (event) =>
       openContextMenu(event, { rel: node.path, name: node.name, isDir: true })
     );
     details.append(summary);
-    for (const child of node.children) details.append(renderNode(child, depth + 1));
+    for (const child of node.children) details.append(renderNode(child, depth + 1, forceExpand));
     return details;
   }
 
   const button = document.createElement('button');
   button.className = 'tree-file';
-  if (documentKind(node.path) === null) button.classList.add('muted');
+  if (documentKind(node.path) === null && mediaKind(node.path) === null) button.classList.add('muted');
   if (documentKind(node.path) === 'markdown') button.dataset['markdown'] = 'true';
+  button.dataset['kind'] = fileKindTag(node.path);
   button.textContent = node.name;
   button.title =
     documentKind(node.path) === null && mediaKind(node.path) === null
@@ -1451,7 +2103,13 @@ async function useWorkspace(root: string, file?: string): Promise<boolean> {
   state.unsupported = null;
   state.media = null;
   expandedDirs.clear();
+  treeFilterInput.value = '';
   workspaceName.textContent = root.split(/[\\/]/).filter(Boolean).pop() ?? root;
+  if (ws.isDesktopShell) {
+    rememberRecentWorkspace(root);
+    void ws.watchWorkspace(root).catch(() => undefined);
+    saveSession();
+  }
   replaceDocument(editor, '', editorOptions());
   if (previewView) replaceDocument(previewView, '', previewOptions());
   renderTree();
@@ -1466,6 +2124,53 @@ async function useWorkspace(root: string, file?: string): Promise<boolean> {
   }
   editor.focus();
   return true;
+}
+
+function loadRecentWorkspaces(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberRecentWorkspace(root: string): void {
+  const next = [root, ...loadRecentWorkspaces().filter((item) => item !== root)].slice(0, MAX_RECENT);
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+function renderRecentWorkspaces(): void {
+  if (!ws.isDesktopShell) {
+    recentWrap.classList.add('hidden');
+    return;
+  }
+  const recent = loadRecentWorkspaces();
+  recentWrap.classList.toggle('hidden', recent.length === 0);
+  recentList.replaceChildren();
+  for (const path of recent) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'recent-item';
+    const name = document.createElement('span');
+    name.className = 'recent-item-name';
+    name.textContent = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+    const full = document.createElement('span');
+    full.className = 'recent-item-path';
+    full.textContent = path;
+    button.append(name, full);
+    button.addEventListener('click', () => {
+      void useWorkspace(path).catch((error: unknown) => {
+        showNotice(t().openFolderFailed(String(error)));
+      });
+    });
+    recentList.append(button);
+  }
 }
 
 async function chooseFolder(): Promise<void> {
@@ -1527,6 +2232,19 @@ function previewOptions(): Parameters<typeof createEditor>[2] {
   };
 }
 
+function syncModeSwitcherUi(): void {
+  const buttons: ReadonlyArray<readonly [HTMLButtonElement, Mode]> = [
+    [modeLiveBtn, 'live'],
+    [modeSplitBtn, 'split'],
+    [modeSourceBtn, 'source'],
+  ];
+  for (const [button, mode] of buttons) {
+    const active = state.mode === mode;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+  }
+}
+
 function setMode(mode: Mode): void {
   state.mode = mode;
   setEditorMode(editor, mode === 'live' ? 'live' : 'source', {
@@ -1536,12 +2254,18 @@ function setMode(mode: Mode): void {
     revealSelection: true,
     onLink: followLink,
   });
+  setSourceStyle(editor, mode === 'source');
   previewPane.classList.toggle('hidden', mode !== 'split');
-  modeLabel.textContent = mode === 'split' ? t().splitView : t().livePreview;
+  modeLabel.textContent =
+    mode === 'split'
+      ? t().splitView
+      : mode === 'source'
+        ? t().sourceMode
+        : t().livePreview;
+  syncModeSwitcherUi();
   if (mode === 'split') {
     ensurePreviewView();
     syncPreview();
-    // Align the preview with wherever the editor already is.
     syncScroll('editor');
   }
   refreshChrome();
@@ -1591,7 +2315,43 @@ function jumpToAnchor(id: string): void {
 
 // ---------------------------------------------------------------- PDF export
 
-async function exportPdf(): Promise<void> {
+async function buildStandaloneHtml(doc: OpenDoc, options: ExportOptions = {}): Promise<string> {
+  const parsed = parseDocument(doc.content);
+  const images = new Map<string, string>();
+  for (const target of imageTargets(parsed)) {
+    const resolved = await resolveImage(target).catch(() => null);
+    if (resolved) images.set(target, resolved);
+  }
+  const body = renderHTML(parsed, {
+    renderMath,
+    highlight: highlightCode,
+    includeToc: options.includeToc ?? false,
+    resolveImage: (target) => images.get(target) ?? null,
+  });
+  return printDocument(doc.name, body, options);
+}
+
+function currentThemeExportCss(): string {
+  const style = getComputedStyle(document.documentElement);
+  const paper = style.getPropertyValue('--ink-paper').trim() || '#ffffff';
+  const fg = style.getPropertyValue('--ink-fg').trim() || '#1b1b1f';
+  const muted = style.getPropertyValue('--ink-muted').trim() || '#64646f';
+  const accent = style.getPropertyValue('--ink-accent').trim() || '#a8792f';
+  const codeBg = style.getPropertyValue('--ink-code-bg').trim() || '#f5f5f7';
+  const line = style.getPropertyValue('--ink-line').trim() || '#d8d8de';
+  const bodyFont = style.getPropertyValue('--ink-body-font').trim();
+  const headingFont = style.getPropertyValue('--ink-heading-font').trim();
+  return `
+body { background: ${paper}; color: ${fg}; ${bodyFont ? `font-family: ${bodyFont};` : ''} }
+h1, h2, h3, h4, h5, h6 { ${headingFont ? `font-family: ${headingFont};` : ''} }
+pre, :not(pre) > code, th { background: ${codeBg}; }
+th, td, hr { border-color: ${line}; }
+.doc-front-matter .fm-meta, .footnotes { color: ${muted}; }
+a { color: ${accent}; }
+@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`;
+}
+
+async function exportPdf(options: ExportOptions = {}): Promise<void> {
   const doc = activeDoc();
   if (!doc || !state.root) {
     showToast(t().noDocToExport);
@@ -1601,23 +2361,8 @@ async function exportPdf(): Promise<void> {
     showToast(t().textNoPdf);
     return;
   }
-
   setSaveState(t().exportPreparing, 'saving');
-  const parsed = parseDocument(doc.content);
-
-  // Images must be inlined: the exported HTML is a single file with no paths.
-  const images = new Map<string, string>();
-  for (const target of imageTargets(parsed)) {
-    const resolved = await resolveImage(target).catch(() => null);
-    if (resolved) images.set(target, resolved);
-  }
-
-  const body = renderHTML(parsed, {
-    renderMath,
-    highlight: highlightCode,
-    resolveImage: (target) => images.get(target) ?? null,
-  });
-
+  const html = await buildStandaloneHtml(doc, options);
   const target = await save({
     title: t().exportDialogTitle,
     defaultPath: `${doc.name.replace(/\.(md|markdown|mdown)$/i, '')}.pdf`,
@@ -1627,17 +2372,228 @@ async function exportPdf(): Promise<void> {
     setSaveState(t().exportCancelled, 'saved');
     return;
   }
-
   try {
-    await invoke<string>('export_pdf', {
-      html: printDocument(doc.name, body),
-      path: target,
-    });
+    await invoke<string>('export_pdf', { html, path: target });
     setSaveState(t().saved, 'saved');
     showToast(t().exportDone);
   } catch (error) {
     setSaveState(t().diskChanged, 'conflict');
     showToast(t().exportFailed(String(error)), 'error');
+  }
+}
+
+async function exportHtml(options: ExportOptions = {}): Promise<void> {
+  const doc = activeDoc();
+  if (!doc) {
+    showToast(t().noDocToExport);
+    return;
+  }
+  if (doc.kind === 'text') {
+    showToast(t().textNoPdf);
+    return;
+  }
+  setSaveState(t().exportPreparing, 'saving');
+  const html = await buildStandaloneHtml(doc, options);
+  const defaultName = `${doc.name.replace(/\.(md|markdown|mdown)$/i, '')}.html`;
+
+  if (!ws.isDesktopShell) {
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = defaultName;
+    link.click();
+    URL.revokeObjectURL(url);
+    setSaveState(t().saved, 'saved');
+    showToast(t().exportHtmlDone);
+    return;
+  }
+
+  const target = await save({
+    title: t().exportHtmlDialogTitle,
+    defaultPath: defaultName,
+    filters: [{ name: 'HTML', extensions: ['html'] }],
+  });
+  if (!target) {
+    setSaveState(t().exportCancelled, 'saved');
+    return;
+  }
+  try {
+    await invoke<string>('export_html', { html, path: target });
+    setSaveState(t().saved, 'saved');
+    showToast(t().exportHtmlDone);
+  } catch (error) {
+    setSaveState(t().diskChanged, 'conflict');
+    showToast(t().exportFailed(String(error)), 'error');
+  }
+}
+
+async function exportTex(): Promise<void> {
+  const doc = activeDoc();
+  if (!doc) {
+    showToast(t().noDocToExport);
+    return;
+  }
+  if (doc.kind === 'text') {
+    showToast(t().textNoPdf);
+    return;
+  }
+  const tex = renderLaTeX(parseDocument(doc.content));
+  const defaultName = `${doc.name.replace(/\.(md|markdown|mdown)$/i, '')}.tex`;
+  if (!ws.isDesktopShell) {
+    const blob = new Blob([tex], { type: 'application/x-tex;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = defaultName;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast(t().exportTexDone);
+    return;
+  }
+  const target = await save({
+    title: '导出 LaTeX',
+    defaultPath: defaultName,
+    filters: [{ name: 'LaTeX', extensions: ['tex'] }],
+  });
+  if (!target) return;
+  try {
+    await ws.exportTextFile(tex, target);
+    showToast(t().exportTexDone);
+  } catch (error) {
+    showToast(t().exportFailed(String(error)), 'error');
+  }
+}
+
+async function exportDocxFile(): Promise<void> {
+  const doc = activeDoc();
+  if (!doc || !state.root) {
+    showToast(t().noDocToExport);
+    return;
+  }
+  const target = await save({
+    title: '导出 Word (.docx)',
+    defaultPath: `${doc.name.replace(/\.(md|markdown|mdown)$/i, '')}.docx`,
+    filters: [{ name: 'Word Document', extensions: ['docx'] }],
+  });
+  if (!target) return;
+  const cwd = joinPath(state.root, dirname(doc.rel));
+  try {
+    await ws.exportDocx(doc.content, target, cwd);
+    showToast(t().exportDocxDone);
+  } catch (error) {
+    showToast(t().exportFailed(String(error)), 'error');
+  }
+}
+
+// ---------------------------------------------------------------- export dialog
+
+const exportState: {
+  format: 'pdf' | 'html' | 'tex' | 'docx';
+  style: 'print' | 'theme';
+  paperSize: 'A4' | 'Letter';
+  includeToc: boolean;
+  pageNumbers: boolean;
+} = {
+  format: 'pdf',
+  style: 'print',
+  paperSize: 'A4',
+  includeToc: false,
+  pageNumbers: false,
+};
+
+function syncExportDialog(): void {
+  for (const btn of exportFormatSeg.querySelectorAll<HTMLButtonElement>('button')) {
+    btn.classList.toggle('active', btn.dataset['fmt'] === exportState.format);
+  }
+  for (const btn of exportStyleSeg.querySelectorAll<HTMLButtonElement>('button')) {
+    btn.classList.toggle('active', btn.dataset['style'] === exportState.style);
+  }
+  for (const btn of exportPaperSeg.querySelectorAll<HTMLButtonElement>('button')) {
+    btn.classList.toggle('active', btn.dataset['paper'] === exportState.paperSize);
+  }
+  exportTocToggle.setAttribute('aria-checked', String(exportState.includeToc));
+  exportPageNumToggle.setAttribute('aria-checked', String(exportState.pageNumbers));
+  const isLayout = exportState.format === 'pdf' || exportState.format === 'html';
+  const isPdf = exportState.format === 'pdf';
+  exportStyleRow.classList.toggle('hidden', !isLayout);
+  exportPaperRow.classList.toggle('hidden', !isLayout);
+  exportTocRow.classList.toggle('hidden', !isLayout);
+  exportPageNumRow.classList.toggle('hidden', !isPdf);
+}
+
+function openExportDialog(): void {
+  if (!activeDoc()) {
+    showToast(t().noDocToExport);
+    return;
+  }
+  syncExportDialog();
+  exportPanel.classList.remove('hidden');
+  exportConfirm.focus();
+}
+
+function closeExportDialog(): void {
+  exportPanel.classList.add('hidden');
+  editor.focus();
+}
+
+exportFormatSeg.addEventListener('click', (event) => {
+  const fmt = (event.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset['fmt'];
+  if (fmt === 'pdf' || fmt === 'html' || fmt === 'tex' || fmt === 'docx') {
+    exportState.format = fmt;
+    syncExportDialog();
+  }
+});
+exportStyleSeg.addEventListener('click', (event) => {
+  const s = (event.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset['style'];
+  if (s === 'print' || s === 'theme') {
+    exportState.style = s;
+    syncExportDialog();
+  }
+});
+exportPaperSeg.addEventListener('click', (event) => {
+  const p = (event.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset['paper'];
+  if (p === 'A4' || p === 'Letter') {
+    exportState.paperSize = p;
+    syncExportDialog();
+  }
+});
+exportTocToggle.addEventListener('click', () => {
+  exportState.includeToc = !exportState.includeToc;
+  syncExportDialog();
+});
+exportPageNumToggle.addEventListener('click', () => {
+  exportState.pageNumbers = !exportState.pageNumbers;
+  syncExportDialog();
+});
+exportCancel.addEventListener('click', closeExportDialog);
+exportPanel.addEventListener('click', (event) => {
+  if (event.target === exportPanel) closeExportDialog();
+});
+exportConfirm.addEventListener('click', () => {
+  closeExportDialog();
+  const options: ExportOptions = {
+    paperSize: exportState.paperSize,
+    includeToc: exportState.includeToc,
+    pageNumbers: exportState.pageNumbers,
+    ...(exportState.style === 'theme' ? { themeCss: currentThemeExportCss() } : {}),
+  };
+  if (exportState.format === 'pdf') void exportPdf(options);
+  else if (exportState.format === 'html') void exportHtml(options);
+  else if (exportState.format === 'tex') void exportTex();
+  else void exportDocxFile();
+});
+
+async function copyDocAsHtml(): Promise<void> {
+  const doc = activeDoc();
+  if (!doc || doc.kind !== 'markdown') return;
+  const parsed = parseDocument(doc.content);
+  const html = renderHTML(parsed, { renderMath, highlight: highlightCode });
+  try {
+    await navigator.clipboard.writeText(html);
+    showToast(t().htmlCopied);
+  } catch {
+    showToast(t().exportFailed('clipboard unavailable'), 'error');
   }
 }
 
@@ -1955,11 +2911,437 @@ document.addEventListener('click', (event) => {
   if (!contextMenu.classList.contains('hidden') && !contextMenu.contains(event.target as Node)) {
     hideContextMenu();
   }
+  if (
+    !statsPopover.classList.contains('hidden') &&
+    !statsPopover.contains(event.target as Node) &&
+    !wordCountBtn.contains(event.target as Node)
+  ) {
+    statsPopover.classList.add('hidden');
+  }
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     hideContextMenu();
+    statsPopover.classList.add('hidden');
     if (!renamePanel.classList.contains('hidden')) closeRename();
+    if (!quickOpenPanel.classList.contains('hidden')) closeQuickOpen();
+    if (!globalSearchPanel.classList.contains('hidden')) closeGlobalSearch();
+    if (!exportPanel.classList.contains('hidden')) closeExportDialog();
+    if (!findBar.classList.contains('hidden')) closeFind();
+  }
+});
+
+// ---------------------------------------------------------------- editor context menu
+
+editorHost.addEventListener('contextmenu', (event) => {
+  const doc = activeDoc();
+  if (!doc || doc.readonly || doc.kind !== 'markdown') return;
+  event.preventDefault();
+  const items: ReadonlyArray<readonly [string, (() => void | Promise<void>) | null]> = [
+    [t().bold, () => wrap('**')],
+    [t().italic, () => wrap('*')],
+    [t().inlineCode, () => wrap('`')],
+    [t().hyperlink, () => apply(insertLink(editor.state))],
+    ['sep', null],
+    [t().mathBlock, () => apply(insertMathBlock(editor.state))],
+    [t().codeTitle, openCodeDialog],
+    [t().insertTable, openTableDialog],
+    [t().insertMermaid, () => insertAtCursor('\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\n')],
+    [t().insertCallout, () => insertAtCursor('\n> [!NOTE] 提示\n> 在这里写下内容。\n')],
+    ['sep', null],
+    [t().clearFormat, () => apply(clearInlineFormatting(editor.state))],
+    [t().copyAsHtml, copyDocAsHtml],
+  ];
+  contextMenu.replaceChildren();
+  for (const [label, run] of items) {
+    if (label === 'sep') {
+      contextMenu.append(document.createElement('hr'));
+      continue;
+    }
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      hideContextMenu();
+      void run?.();
+    });
+    contextMenu.append(button);
+  }
+  const x = Math.min(event.clientX, window.innerWidth - 200);
+  const y = Math.min(event.clientY, window.innerHeight - 320);
+  contextMenu.style.left = `${Math.max(8, x)}px`;
+  contextMenu.style.top = `${Math.max(8, y)}px`;
+  contextMenu.classList.remove('hidden');
+});
+
+// ---------------------------------------------------------------- Find & Replace
+
+const searchFlags = { caseSensitive: false, wholeWord: false, regexp: false };
+let searchMatches: SearchMatch[] = [];
+let searchActiveIndex = 0;
+
+function currentSearchQuery(): SearchQuery {
+  return {
+    query: findInput.value,
+    ...searchFlags,
+  };
+}
+
+function updateSearchUi(): void {
+  findCase.classList.toggle('active', searchFlags.caseSensitive);
+  findCase.setAttribute('aria-pressed', String(searchFlags.caseSensitive));
+  findWord.classList.toggle('active', searchFlags.wholeWord);
+  findWord.setAttribute('aria-pressed', String(searchFlags.wholeWord));
+  findRegex.classList.toggle('active', searchFlags.regexp);
+  findRegex.setAttribute('aria-pressed', String(searchFlags.regexp));
+  findCount.textContent =
+    searchMatches.length === 0 ? '0/0' : `${searchActiveIndex + 1}/${searchMatches.length}`;
+}
+
+function refreshSearchMatches(scroll: boolean): void {
+  const query = currentSearchQuery();
+  searchMatches = findAllMatches(editor.state.doc.toString(), query);
+  if (searchMatches.length === 0) {
+    searchActiveIndex = 0;
+  } else if (searchActiveIndex >= searchMatches.length) {
+    searchActiveIndex = 0;
+  }
+  editor.dispatch({
+    effects: [setSearchQuery.of(query), setActiveMatch.of(searchActiveIndex)],
+  });
+  updateSearchUi();
+  if (scroll && searchMatches[searchActiveIndex]) {
+    const match = searchMatches[searchActiveIndex]!;
+    jumpToPosition(editor, match.from, { focus: false });
+  }
+}
+
+function stepSearch(delta: number): void {
+  if (searchMatches.length === 0) return;
+  searchActiveIndex = (searchActiveIndex + delta + searchMatches.length) % searchMatches.length;
+  editor.dispatch({ effects: setActiveMatch.of(searchActiveIndex) });
+  updateSearchUi();
+  const match = searchMatches[searchActiveIndex];
+  if (match) jumpToPosition(editor, match.from, { focus: false });
+}
+
+function openFind(withReplace: boolean): void {
+  findBar.classList.remove('hidden');
+  findReplaceRow.classList.toggle('hidden', !withReplace);
+  findToggleReplace.classList.toggle('expanded', withReplace);
+  const { from, to } = editor.state.selection.main;
+  if (from !== to && to - from < 120) {
+    const selected = editor.state.doc.sliceString(from, to);
+    if (!selected.includes('\n')) findInput.value = selected;
+  }
+  refreshSearchMatches(false);
+  findInput.focus();
+  findInput.select();
+}
+
+function closeFind(): void {
+  findBar.classList.add('hidden');
+  editor.dispatch({ effects: [setSearchQuery.of(EMPTY_SEARCH_QUERY), setActiveMatch.of(0)] });
+  searchMatches = [];
+  searchActiveIndex = 0;
+  editor.focus();
+}
+
+findBtn.addEventListener('click', () => openFind(false));
+findClose.addEventListener('click', closeFind);
+findToggleReplace.addEventListener('click', () => {
+  const expanded = findReplaceRow.classList.contains('hidden');
+  findReplaceRow.classList.toggle('hidden', !expanded);
+  findToggleReplace.classList.toggle('expanded', expanded);
+});
+findInput.addEventListener('input', () => {
+  searchActiveIndex = 0;
+  refreshSearchMatches(true);
+});
+findInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    stepSearch(event.shiftKey ? -1 : 1);
+  }
+});
+findPrev.addEventListener('click', () => stepSearch(-1));
+findNext.addEventListener('click', () => stepSearch(1));
+findCase.addEventListener('click', () => {
+  searchFlags.caseSensitive = !searchFlags.caseSensitive;
+  refreshSearchMatches(true);
+});
+findWord.addEventListener('click', () => {
+  searchFlags.wholeWord = !searchFlags.wholeWord;
+  refreshSearchMatches(true);
+});
+findRegex.addEventListener('click', () => {
+  searchFlags.regexp = !searchFlags.regexp;
+  refreshSearchMatches(true);
+});
+replaceOne.addEventListener('click', () => {
+  const match = searchMatches[searchActiveIndex];
+  if (!match) return;
+  replaceMatch(editor, match, replaceInput.value);
+  refreshSearchMatches(true);
+});
+replaceAll.addEventListener('click', () => {
+  if (searchMatches.length === 0) return;
+  replaceAllMatches(editor, searchMatches, replaceInput.value);
+  refreshSearchMatches(false);
+});
+replaceInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    replaceOne.click();
+  }
+});
+
+// ---------------------------------------------------------------- Quick Open (⌘P)
+
+interface QuickOpenItem {
+  readonly label: string;
+  readonly meta: string;
+  readonly run: () => void;
+}
+
+let qoItems: QuickOpenItem[] = [];
+let qoActiveIndex = 0;
+
+function computeQuickOpenItems(rawQuery: string): QuickOpenItem[] {
+  const query = rawQuery.trim();
+  if (query.startsWith('#')) {
+    const term = query.slice(1).trim().toLowerCase();
+    const parsed = lastParsedDoc ?? parseDocument(editor.state.doc.toString());
+    return parsed.headings
+      .filter((heading) => !term || heading.text.toLowerCase().includes(term))
+      .map((heading) => ({
+        label: heading.text,
+        meta: `H${heading.level}`,
+        run: () => {
+          closeQuickOpen();
+          jumpToPosition(editor, heading.from, { focus: true });
+        },
+      }));
+  }
+
+  const term = query.toLowerCase();
+  const files = state.entries.filter((entry) => !entry.isDir);
+  const scored = files
+    .map((entry) => {
+      const nameLower = entry.name.toLowerCase();
+      const pathLower = entry.path.toLowerCase();
+      if (!term) return { entry, score: 1 };
+      if (nameLower.startsWith(term)) return { entry, score: 4 };
+      if (nameLower.includes(term)) return { entry, score: 3 };
+      if (pathLower.includes(term)) return { entry, score: 2 };
+      return null;
+    })
+    .filter((item): item is { entry: ws.Entry; score: number } => item !== null)
+    .sort((a, b) => b.score - a.score || a.entry.path.localeCompare(b.entry.path))
+    .slice(0, 60);
+
+  return scored.map(({ entry }) => ({
+    label: entry.name,
+    meta: entry.path,
+    run: () => {
+      closeQuickOpen();
+      void openFile(entry.path);
+    },
+  }));
+}
+
+function renderQuickOpenList(): void {
+  qoItems = computeQuickOpenItems(quickOpenInput.value);
+  if (qoActiveIndex >= qoItems.length) qoActiveIndex = 0;
+  quickOpenList.replaceChildren();
+  if (qoItems.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'qo-empty';
+    empty.textContent = t().quickOpenEmpty;
+    quickOpenList.append(empty);
+    return;
+  }
+  qoItems.forEach((item, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = index === qoActiveIndex ? 'qo-item active' : 'qo-item';
+    const title = document.createElement('span');
+    title.className = 'qo-item-title';
+    title.textContent = item.label;
+    const meta = document.createElement('span');
+    meta.className = 'qo-item-meta';
+    meta.textContent = item.meta;
+    button.append(title, meta);
+    button.addEventListener('click', item.run);
+    button.addEventListener('mouseenter', () => {
+      qoActiveIndex = index;
+      for (const [i, el] of [...quickOpenList.querySelectorAll('.qo-item')].entries()) {
+        el.classList.toggle('active', i === index);
+      }
+    });
+    quickOpenList.append(button);
+  });
+}
+
+function openQuickOpen(): void {
+  quickOpenInput.value = '';
+  qoActiveIndex = 0;
+  quickOpenPanel.classList.remove('hidden');
+  renderQuickOpenList();
+  quickOpenInput.focus();
+}
+
+function closeQuickOpen(): void {
+  quickOpenPanel.classList.add('hidden');
+  editor.focus();
+}
+
+quickOpenBtn.addEventListener('click', openQuickOpen);
+quickOpenPanel.addEventListener('click', (event) => {
+  if (event.target === quickOpenPanel) closeQuickOpen();
+});
+quickOpenInput.addEventListener('input', () => {
+  qoActiveIndex = 0;
+  renderQuickOpenList();
+});
+quickOpenInput.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    if (qoItems.length > 0) {
+      qoActiveIndex = (qoActiveIndex + 1) % qoItems.length;
+      renderQuickOpenList();
+    }
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (qoItems.length > 0) {
+      qoActiveIndex = (qoActiveIndex - 1 + qoItems.length) % qoItems.length;
+      renderQuickOpenList();
+    }
+    return;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    qoItems[qoActiveIndex]?.run();
+  }
+});
+
+// ---------------------------------------------------------------- Global Search (⌘⇧F)
+
+let gsHits: ws.SearchHit[] = [];
+let gsActiveIndex = 0;
+let gsCaseSensitive = false;
+let gsTimer: number | undefined;
+
+function renderGlobalSearchList(): void {
+  globalSearchCount.textContent = gsHits.length === 0 ? '0' : t().globalSearchCount(gsHits.length);
+  globalSearchCase.classList.toggle('active', gsCaseSensitive);
+  globalSearchCase.setAttribute('aria-pressed', String(gsCaseSensitive));
+  globalSearchList.replaceChildren();
+  if (gsHits.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'qo-empty';
+    empty.textContent = globalSearchInput.value.trim() ? t().globalSearchEmpty : '';
+    globalSearchList.append(empty);
+    return;
+  }
+  gsHits.forEach((hit, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = index === gsActiveIndex ? 'qo-item gs-hit active' : 'qo-item gs-hit';
+    const head = document.createElement('div');
+    head.className = 'gs-hit-head';
+    const title = document.createElement('span');
+    title.className = 'qo-item-title';
+    title.textContent = hit.rel;
+    const meta = document.createElement('span');
+    meta.className = 'qo-item-meta';
+    meta.textContent = `L${hit.line}:${hit.column}`;
+    head.append(title, meta);
+    const preview = document.createElement('span');
+    preview.className = 'gs-preview';
+    preview.textContent = hit.preview;
+    button.append(head, preview);
+    button.addEventListener('click', () => {
+      closeGlobalSearch();
+      void openFile(hit.rel).then(() => {
+        const lineCount = editor.state.doc.lines;
+        const targetLine = editor.state.doc.line(Math.max(1, Math.min(hit.line, lineCount)));
+        const pos = Math.min(targetLine.to, targetLine.from + Math.max(0, hit.column - 1));
+        jumpToPosition(editor, pos, { focus: true });
+      });
+    });
+    globalSearchList.append(button);
+  });
+}
+
+async function runGlobalSearch(): Promise<void> {
+  if (!state.root) {
+    gsHits = [];
+    renderGlobalSearchList();
+    return;
+  }
+  const query = globalSearchInput.value;
+  if (!query.trim()) {
+    gsHits = [];
+    gsActiveIndex = 0;
+    renderGlobalSearchList();
+    return;
+  }
+  try {
+    gsHits = await ws.searchWorkspace(state.root, query, gsCaseSensitive);
+    gsActiveIndex = 0;
+    renderGlobalSearchList();
+  } catch (error) {
+    showToast(t().fileOpFailed(String(error)), 'error');
+  }
+}
+
+function openGlobalSearch(): void {
+  globalSearchPanel.classList.remove('hidden');
+  renderGlobalSearchList();
+  globalSearchInput.focus();
+  globalSearchInput.select();
+}
+
+function closeGlobalSearch(): void {
+  globalSearchPanel.classList.add('hidden');
+  editor.focus();
+}
+
+globalSearchBtn.addEventListener('click', openGlobalSearch);
+globalSearchPanel.addEventListener('click', (event) => {
+  if (event.target === globalSearchPanel) closeGlobalSearch();
+});
+globalSearchInput.addEventListener('input', () => {
+  window.clearTimeout(gsTimer);
+  gsTimer = window.setTimeout(() => void runGlobalSearch(), 180);
+});
+globalSearchCase.addEventListener('click', () => {
+  gsCaseSensitive = !gsCaseSensitive;
+  void runGlobalSearch();
+});
+globalSearchInput.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    if (gsHits.length > 0) {
+      gsActiveIndex = (gsActiveIndex + 1) % gsHits.length;
+      renderGlobalSearchList();
+    }
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (gsHits.length > 0) {
+      gsActiveIndex = (gsActiveIndex - 1 + gsHits.length) % gsHits.length;
+      renderGlobalSearchList();
+    }
+    return;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    const active = globalSearchList.querySelectorAll<HTMLButtonElement>('.qo-item')[gsActiveIndex];
+    active?.click();
   }
 });
 
@@ -2079,43 +3461,65 @@ const prefix = (value: string) => apply(toggleLinePrefix(editor.state, value));
 const MENU_ACTIONS: Readonly<Record<string, () => void>> = {
   'view:live': () => setMode('live'),
   'view:split': () => setMode('split'),
-  'view:theme': () => applyTheme(settings.theme === 'dark' ? 'light' : 'dark'),
+  'view:source': () => setMode('source'),
+  'view:focus': () => applyFocusMode(!settings.focusMode),
+  'view:typewriter': () => applyTypewriterMode(!settings.typewriterMode),
+  'view:sidebar': () => {
+    if (settings.sidebarWidth === COLLAPSED_SIDEBAR) resetSidebarWidth();
+    else applySidebarWidth(COLLAPSED_SIDEBAR, true);
+  },
+  'view:theme': () => applyTheme(DARK_THEMES.has(settings.theme) ? 'light' : 'dark'),
   'theme:light': () => applyTheme('light'),
   'theme:sepia': () => applyTheme('sepia'),
   'theme:slate': () => applyTheme('slate'),
   'theme:dark': () => applyTheme('dark'),
   'theme:ink': () => applyTheme('ink'),
   'theme:mono': () => applyTheme('mono'),
+  'theme:sage': () => applyTheme('sage'),
+  'theme:dusk': () => applyTheme('dusk'),
   'app:settings': openSettings,
   'file:new-entry': openNewEntry,
+  'file:quick-open': openQuickOpen,
   'window:new': () => {
     void invoke('new_window').catch(() => showToast(t().newWindowNeedsApp));
   },
   'file:open-folder': () => void chooseFolder(),
   'file:guide': showGuide,
   'file:save': () => void saveActive(),
-  'file:export-pdf': () => void exportPdf(),
+  'file:export-pdf': openExportDialog,
+  'file:export-html': () => void exportHtml(),
+  'file:export-tex': () => void exportTex(),
   'file:close-tab': () => {
     if (state.active) closeDoc(state.active);
   },
+  'edit:find': () => openFind(false),
+  'edit:replace': () => openFind(true),
+  'edit:global-search': openGlobalSearch,
   'para:h1': () => prefix('# '),
   'para:h2': () => prefix('## '),
   'para:h3': () => prefix('### '),
   'para:h4': () => prefix('#### '),
   'para:h5': () => prefix('##### '),
   'para:h6': () => prefix('###### '),
+  'para:p': () => apply(clearLineHeading(editor.state)),
   'para:ul': () => prefix('- '),
   'para:ol': () => prefix('1. '),
   'para:task': () => prefix('- [ ] '),
   'para:quote': () => prefix('> '),
+  'para:math': () => apply(insertMathBlock(editor.state)),
   'para:code': openCodeDialog,
   'para:table': openTableDialog,
+  'para:mermaid': () => insertAtCursor('\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\n'),
+  'para:callout': () => insertAtCursor('\n> [!NOTE] 提示\n> 在这里写下内容。\n'),
   'para:hr': () => insertAtCursor('\n\n---\n\n'),
   'format:bold': () => wrap('**'),
   'format:italic': () => wrap('*'),
   'format:underline': () => wrap('++'),
   'format:strike': () => wrap('~~'),
   'format:code': () => wrap('`'),
+  'format:link': () => apply(insertLink(editor.state)),
+  'format:image': () => apply(insertImage(editor.state)),
+  'format:clear': () => apply(clearInlineFormatting(editor.state)),
   'format:bigger': () => stepEditorSize(1),
   'format:smaller': () => stepEditorSize(-1),
 };
@@ -2163,21 +3567,108 @@ async function wireShell(): Promise<void> {
     if (payload.type === 'drop') void handleSystemPaths(payload.paths ?? []);
   });
 
-  // Finder's Copy puts file URLs on the pasteboard; pasting them is a workspace
-  // import, not a text paste. A normal text paste never carries the "Files"
-  // type, so it keeps the native behaviour untouched.
+  // Workspace file watcher events: keep file tree and open documents synced.
+  await listen<{ added: string[]; removed: string[]; modified: string[] }>('workspace-changed', async (event) => {
+    const root = state.root;
+    if (!root) return;
+    const payload = event.payload;
+    if (payload.added.length > 0 || payload.removed.length > 0) {
+      state.entries = await ws.listFiles(root).catch(() => state.entries);
+      renderTree();
+    }
+    for (const rel of payload.modified) {
+      const doc = state.open.find((item) => item.rel === rel);
+      if (!doc || doc.readonly) continue;
+      if (doc.dirty) {
+        doc.conflict = true;
+        if (state.active === rel) {
+          setSaveState(t().diskChanged, 'conflict');
+          showToast(t().externalConflict(doc.name), 'error');
+        }
+        continue;
+      }
+      try {
+        const snapshot = await ws.readFile(root, rel);
+        if (snapshot.hash === doc.hash) continue;
+        doc.content = snapshot.content;
+        doc.hash = snapshot.hash;
+        if (state.active === rel) {
+          const top = editor.scrollDOM.scrollTop;
+          replaceDocument(editor, doc.content, editorOptions());
+          editor.scrollDOM.scrollTop = top;
+          if (previewView) replaceDocument(previewView, doc.content, previewOptions());
+          refreshChrome();
+        }
+        showToast(t().externalReloaded(doc.name));
+      } catch {
+        /* ignore transient read errors */
+      }
+    }
+  });
+
+  // Load any user custom CSS themes from the themes directory.
+  void loadCustomThemes();
+
+  // Handle pasted images inside the editor (auto-archive to imageAssetDir) and
+  // Finder file URLs on the pasteboard.
   document.addEventListener(
     'paste',
     (event) => {
       const data = event.clipboardData;
-      if (!data || !Array.from(data.types).includes('Files')) return;
+      if (!data) return;
       if (terminal?.isOpen() && terminalPanel.contains(document.activeElement)) return;
-      event.preventDefault();
       if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
+
+      const active = activeDoc();
+      const imageItem = Array.from(data.items).find((item) => item.type.startsWith('image/'));
+      if (
+        imageItem &&
+        state.root &&
+        active &&
+        !active.readonly &&
+        active.kind === 'markdown' &&
+        editorHost.contains(document.activeElement)
+      ) {
+        const blob = imageItem.getAsFile();
+        if (blob) {
+          event.preventDefault();
+          const ext = (blob.type.split('/')[1] ?? 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '') || 'png';
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          const filename = `img-${stamp}.${ext}`;
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const result = String(reader.result ?? '');
+            const base64 = result.includes(',') ? (result.split(',')[1] ?? '') : '';
+            if (!base64 || !state.root) return;
+            const docDir = dirname(active.rel);
+            const targetDir = joinPath(docDir, settings.imageAssetDir);
+            try {
+              const savedRel = await ws.saveImageData(state.root, targetDir, filename, base64);
+              const savedName = savedRel.split('/').pop() ?? filename;
+              const insertRel = settings.imageAssetDir ? `${settings.imageAssetDir}/${savedName}` : savedName;
+              insertAtCursor(`![](${insertRel})`);
+              imageCache.delete(savedRel);
+              state.entries = await ws.listFiles(state.root).catch(() => state.entries);
+              renderTree();
+              showToast(t().imagePasted(savedRel));
+            } catch (error) {
+              showToast(t().fileOpFailed(String(error)), 'error');
+            }
+          };
+          reader.readAsDataURL(blob);
+          return;
+        }
+      }
+
+      if (!Array.from(data.types).includes('Files')) return;
+      event.preventDefault();
       void pasteFromSystem();
     },
     { capture: true }
   );
+
+  // Restore last desktop session if no cold-launch path was passed.
+  if (pending.length === 0) void restoreSession();
 }
 
 // ---------------------------------------------------------------- wiring
@@ -2293,36 +3784,86 @@ const claim = (event: KeyboardEvent): void => {
 document.addEventListener(
   'keydown',
   (event) => {
-    // Cmd+1 / Cmd+2 mirror the 视图 menu, so the modes stay reachable in the
-    // browser preview where there is no native menu.
-    if ((event.metaKey || event.ctrlKey) && (event.key === '1' || event.key === '2')) {
+    const mod = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+
+    if (event.key === 'F8') {
       claim(event);
-      setMode(event.key === '1' ? 'live' : 'split');
+      applyFocusMode(!settings.focusMode);
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && (event.key === '+' || event.key === '=')) {
+    if (event.key === 'F9') {
+      claim(event);
+      applyTypewriterMode(!settings.typewriterMode);
+      return;
+    }
+    if (mod && !event.altKey && !event.shiftKey && (event.key === '1' || event.key === '2' || event.key === '3')) {
+      claim(event);
+      setMode(event.key === '1' ? 'live' : event.key === '2' ? 'split' : 'source');
+      return;
+    }
+    if (mod && (event.key === '+' || event.key === '=')) {
       claim(event);
       stepEditorSize(1);
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && event.key === '-') {
+    if (mod && event.key === '-') {
       claim(event);
       stepEditorSize(-1);
       return;
     }
-    // Mirrors 格式 → 代码块, which lives in the native menu and is therefore
-    // unreachable in the browser preview.
-    if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'c') {
+    if (mod && !event.altKey && !event.shiftKey && key === 'p') {
+      claim(event);
+      openQuickOpen();
+      return;
+    }
+    if (mod && event.shiftKey && !event.altKey && key === 'f') {
+      claim(event);
+      openGlobalSearch();
+      return;
+    }
+    if (mod && event.shiftKey && !event.altKey && key === 'e') {
+      claim(event);
+      openExportDialog();
+      return;
+    }
+    if (mod && !event.shiftKey && key === 'f') {
+      claim(event);
+      openFind(event.altKey);
+      return;
+    }
+    if (mod && event.shiftKey && !event.altKey && key === 'b') {
+      claim(event);
+      if (settings.sidebarWidth === COLLAPSED_SIDEBAR) resetSidebarWidth();
+      else applySidebarWidth(COLLAPSED_SIDEBAR, true);
+      return;
+    }
+    if (mod && event.altKey && key === 'c') {
       claim(event);
       openCodeDialog();
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+    if (mod && event.altKey && key === 't') {
+      claim(event);
+      openTableDialog();
+      return;
+    }
+    if (mod && event.shiftKey && key === 'm') {
+      claim(event);
+      apply(insertMathBlock(editor.state));
+      return;
+    }
+    if (mod && !event.altKey && !event.shiftKey && key === 'k') {
+      claim(event);
+      apply(insertLink(editor.state));
+      return;
+    }
+    if (mod && event.key === ',') {
       claim(event);
       openSettings();
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+    if (mod && key === 's') {
       claim(event);
       void saveActive();
     }
@@ -2356,7 +3897,10 @@ if (hash.includes('ink')) applyTheme('ink');
 if (hash.includes('mono')) applyTheme('mono');
 if (hash.includes('sepia')) applyTheme('sepia');
 if (hash.includes('slate')) applyTheme('slate');
+if (hash.includes('sage')) applyTheme('sage');
+if (hash.includes('dusk')) applyTheme('dusk');
 if (hash.includes('split')) setMode('split');
+if (hash.includes('source')) setMode('source');
 if (hash.includes('demo') && !ws.isDesktopShell) {
   ws.enableDemoWorkspace();
   void chooseFolder().then(() => {

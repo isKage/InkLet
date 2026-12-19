@@ -1,15 +1,11 @@
 import { parse as parseYaml } from 'yaml';
-import type { Diagnostic, MacroTable, MacroValue } from './types.js';
+import type { FrontMatterData, MacroValue } from './types.js';
 
-export interface FrontMatter {
-  readonly macros: MacroTable;
-  /** Offset where the document body starts (0 when there is no front matter). */
-  readonly bodyFrom: number;
-  readonly diagnostics: readonly Diagnostic[];
-}
+export type FrontMatter = FrontMatterData;
 
 const EMPTY: FrontMatter = {
   macros: {},
+  meta: {},
   bodyFrom: 0,
   diagnostics: [],
 };
@@ -76,5 +72,24 @@ export function parseFrontMatter(src: string): FrontMatter {
     }
   }
 
-  return { macros, bodyFrom, diagnostics: [] };
+  const meta: Record<string, string | readonly string[]> = {};
+  for (const [rawKey, value] of Object.entries(parsed)) {
+    const key = rawKey.trim();
+    if (!key || key === 'macros') continue;
+    if (typeof value === 'string') {
+      meta[key] = value.trim();
+    } else if (typeof value === 'number' || typeof value === 'boolean') {
+      meta[key] = String(value);
+    } else if (value instanceof Date) {
+      meta[key] = value.toISOString().slice(0, 10);
+    } else if (Array.isArray(value)) {
+      const items = value
+        .filter((item) => typeof item === 'string' || typeof item === 'number')
+        .map((item) => String(item).trim())
+        .filter(Boolean);
+      if (items.length > 0) meta[key] = items;
+    }
+  }
+
+  return { macros, meta, bodyFrom, diagnostics: [] };
 }

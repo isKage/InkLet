@@ -1,6 +1,7 @@
 import type { SyntaxNode } from '@lezer/common';
 import { NodeNames } from './syntax/nodes.js';
 import { extractMathSource } from './math-source.js';
+import { renderMermaidSVG } from './mermaid.js';
 import type { ParsedDocument } from './types.js';
 
 /**
@@ -37,6 +38,8 @@ export interface RenderOptions {
    * The returned string must already be HTML-escaped.
    */
   readonly highlight?: (code: string, language: string | null) => string | null;
+  /** Prepend a generated table of contents with anchor links to headings. */
+  readonly includeToc?: boolean;
 }
 
 /** Inline markup nodes that carry no visible text of their own. */
@@ -80,18 +83,67 @@ function children(node: SyntaxNode): SyntaxNode[] {
 interface RenderContext {
   readonly doc: ParsedDocument;
   readonly opts: RenderOptions;
+  headingIndex: number;
 }
 
 function createContext(doc: ParsedDocument, opts: RenderOptions): RenderContext {
-  return { doc, opts };
+  return { doc, opts, headingIndex: 0 };
+}
+
+const CALLOUT_HEADER_RE =
+  /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|THEOREM|LEMMA|PROOF|DEFINITION|EXAMPLE)\](?:[ \t]+(.+))?$/i;
+
+const CALLOUT_LABELS: Readonly<Record<string, string>> = {
+  note: 'Note',
+  tip: 'Tip',
+  important: 'Important',
+  warning: 'Warning',
+  caution: 'Caution',
+  theorem: 'Theorem',
+  lemma: 'Lemma',
+  proof: 'Proof',
+  definition: 'Definition',
+  example: 'Example',
+};
+
+function resolveEqRefsInTex(doc: ParsedDocument, tex: string): string {
+  return tex.replace(/\\eqref\{([^}\s]+)\}/g, (full, id: string) => {
+    const eq = doc.equations[id];
+    return eq ? `\\text{(${eq.number})}` : full;
+  });
+}
+
+function renderProseText(ctx: RenderContext, raw: string): string {
+  const tokenRe = /\\eqref\{([^}\s]+)\}|\[\^([^\]\s]+)\]/g;
+  let out = '';
+  let last = 0;
+  for (let match = tokenRe.exec(raw); match; match = tokenRe.exec(raw)) {
+    out += escapeHTML(raw.slice(last, match.index));
+    if (match[1]) {
+      const id = match[1];
+      const eq = ctx.doc.equations[id];
+      out += eq
+        ? `<a class="eqref" href="#eq-${escapeHTML(id)}">(${escapeHTML(eq.number)})</a>`
+        : escapeHTML(match[0]);
+    } else if (match[2]) {
+      const id = match[2];
+      const fn = ctx.doc.footnotes[id];
+      out += fn
+        ? `<sup class="footnote-ref"><a href="#fn-${escapeHTML(id)}" id="fnref-${escapeHTML(id)}">${fn.index}</a></sup>`
+        : escapeHTML(match[0]);
+    }
+    last = match.index + match[0].length;
+  }
+  return out + escapeHTML(raw.slice(last));
 }
 
 function renderMathTex(ctx: RenderContext, tex: string, display: boolean): string {
+  const resolved = resolveEqRefsInTex(ctx.doc, tex);
   const { renderMath } = ctx.opts;
-  if (!renderMath) return `<code class="math-source">${escapeHTML(tex)}</code>`;
-  const out = renderMath(tex, { display });
+  if (!renderMath) return `<code class="math-source">${escapeHTML(resolved)}</code>`;
+  const out = renderMath(resolved, { display });
   if (out.error) {
-    return `<code class="math-error" title="${escapeHTML(out.error)}">${escapeHTML(tex)}</code>`;
+    return `<code class="math-error" title="${escapeHTML(out.error)}">${escapeHTML(resolved)}</code>`;
   }
   return `<span class="math${display ? ' math-display' : ''}">${out.html}</span>`;
 }
@@ -116,11 +168,11 @@ function renderInlineRange(ctx: RenderContext, node: SyntaxNode, from: number, t
   let out = '';
   let cursor = from;
   for (const child of inRange) {
-    if (child.from > cursor) out += escapeHTML(doc.src.slice(cursor, child.from));
+    if (child.from > cursor) out += renderProseText(ctx, doc.src.slice(cursor, child.from));
     out += renderInlineNode(ctx, child);
     cursor = child.to;
   }
-  if (cursor < to) out += escapeHTML(doc.src.slice(cursor, to));
+  if (cursor < to) out += renderProseText(ctx, doc.src.slice(cursor, to));
   return out;
 }
 
@@ -133,6 +185,15 @@ function renderInlineNode(ctx: RenderContext, node: SyntaxNode): string {
   }
 
   if (name === 'Link') {
+    const raw = doc.src.slice(node.from, node.to);
+    const fnMatch = /^\[\^([^\]\s]+)\]$/.exec(raw);
+    if (fnMatch?.[1]) {
+      const id = fnMatch[1];
+      const fn = ctx.doc.footnotes[id];
+      if (fn) {
+        return `<sup class="footnote-ref"><a href="#fn-${escapeHTML(id)}" id="fnref-${escapeHTML(id)}">${fn.index}</a></sup>`;
+      }
+    }
     const inner = linkTextRange(doc, node) ?? { from: node.from, to: node.to };
     const text = renderInlineRange(ctx, node, inner.from, inner.to);
     const urlNode = children(node).find((child) => child.name === 'URL');
@@ -189,7 +250,11 @@ function renderInlineNode(ctx: RenderContext, node: SyntaxNode): string {
     return `${wrapper[0]}${inner}${wrapper[1]}`;
   }
 
-  if (!node.firstChild) return escapeHTML(doc.src.slice(node.from, node.to));
+  if (name === 'Task' || name === 'TaskMarker') {
+    return '';
+  }
+
+  if (!node.firstChild) return renderProseText(ctx, doc.src.slice(node.from, node.to));
   return renderInlineRange(ctx, node, node.from, node.to);
 }
 
@@ -225,6 +290,23 @@ function renderBlocks(ctx: RenderContext, parent: SyntaxNode): string {
     .join('\n');
 }
 
+function tableAlignments(ctx: RenderContext, node: SyntaxNode): Array<'left' | 'center' | 'right' | null> {
+  const delimiter = children(node).find((child) => child.name === 'TableDelimiter');
+  if (!delimiter) return [];
+  let raw = ctx.doc.src.slice(delimiter.from, delimiter.to).trim();
+  if (raw.startsWith('|')) raw = raw.slice(1);
+  if (raw.endsWith('|')) raw = raw.slice(0, -1);
+  return raw.split('|').map((cell) => {
+    const trimmed = cell.trim();
+    const left = trimmed.startsWith(':');
+    const right = trimmed.endsWith(':');
+    if (left && right) return 'center';
+    if (right) return 'right';
+    if (left) return 'left';
+    return null;
+  });
+}
+
 function renderTable(ctx: RenderContext, node: SyntaxNode): string {
   const header: SyntaxNode[] = [];
   const rows: SyntaxNode[] = [];
@@ -232,14 +314,35 @@ function renderTable(ctx: RenderContext, node: SyntaxNode): string {
     if (child.name === 'TableHeader') header.push(child);
     else if (child.name === 'TableRow') rows.push(child);
   }
+  const aligns = tableAlignments(ctx, node);
   const cells = (row: SyntaxNode, tag: 'td' | 'th'): string =>
     children(row)
       .filter((c) => c.name === 'TableCell')
-      .map((c) => `<${tag}>${renderInlineRange(ctx, c, c.from, c.to)}</${tag}>`)
+      .map((c, index) => {
+        const align = aligns[index] ?? null;
+        const style = align ? ` style="text-align:${align}"` : '';
+        return `<${tag}${style}>${renderInlineRange(ctx, c, c.from, c.to)}</${tag}>`;
+      })
       .join('');
   const thead = header.length ? `<thead>${header.map((h) => `<tr>${cells(h, 'th')}</tr>`).join('')}</thead>` : '';
   const tbody = rows.length ? `<tbody>${rows.map((r) => `<tr>${cells(r, 'td')}</tr>`).join('')}</tbody>` : '';
   return `<table>${thead}${tbody}</table>`;
+}
+
+function findTaskMarker(item: SyntaxNode): SyntaxNode | null {
+  const direct = item.getChild('Task');
+  if (direct) return direct.getChild('TaskMarker') ?? direct;
+  const directMarker = item.getChild('TaskMarker');
+  if (directMarker) return directMarker;
+  for (const child of children(item)) {
+    if (child.name === 'Paragraph') {
+      const task = child.getChild('Task');
+      if (task) return task.getChild('TaskMarker') ?? task;
+      const marker = child.getChild('TaskMarker');
+      if (marker) return marker;
+    }
+  }
+  return null;
 }
 
 function renderList(ctx: RenderContext, node: SyntaxNode): string {
@@ -247,12 +350,23 @@ function renderList(ctx: RenderContext, node: SyntaxNode): string {
   const items = children(node)
     .filter((child) => child.name === 'ListItem')
     .map((item) => {
+      const taskMarker = findTaskMarker(item);
       const inner = children(item)
-        .filter((child) => child.name !== 'ListMark')
-        .map((child) => renderBlock(ctx, child))
-        .join('\n');
+        .filter((child) => child.name !== 'ListMark' && child.name !== 'TaskMarker')
+        .map((child) =>
+          child.name === 'Task'
+            ? renderInlineRange(ctx, child, child.from, child.to)
+            : renderBlock(ctx, child)
+        )
+        .join('\n')
+        .replace(/^<p>([\s\S]*)<\/p>$/, '$1');
+      if (taskMarker) {
+        const checked = /\[[xX]\]/.test(ctx.doc.src.slice(taskMarker.from, taskMarker.to));
+        const body = inner.replace(/^\s*\[[ xX]\]\s*/, '').trimStart();
+        return `<li class="task-list-item"><input type="checkbox" disabled${checked ? ' checked' : ''}> ${body}</li>`;
+      }
       // A lone paragraph inside a list item reads better without the wrapper.
-      return `<li>${inner.replace(/^<p>([\s\S]*)<\/p>$/, '$1')}</li>`;
+      return `<li>${inner}</li>`;
     })
     .join('');
   return `<${tag}>${items}</${tag}>`;
@@ -260,6 +374,9 @@ function renderList(ctx: RenderContext, node: SyntaxNode): string {
 
 function renderBlock(ctx: RenderContext, node: SyntaxNode): string {
   const { doc } = ctx;
+  if (doc.frontMatter.bodyFrom > 0 && node.to <= doc.frontMatter.bodyFrom) {
+    return '';
+  }
   const name = node.name;
   const level = headingLevel(name);
 
@@ -269,17 +386,29 @@ function renderBlock(ctx: RenderContext, node: SyntaxNode): string {
     const endMark = kids.find((child) => child.name === 'EndMark');
     const from = headerMark ? headerMark.to : node.from;
     const to = endMark?.from ?? node.to;
-    return `<h${level}>${renderInlineRange(ctx, node, from, to).trim()}</h${level}>`;
+    const idx = ctx.headingIndex;
+    ctx.headingIndex += 1;
+    const idAttr = ctx.opts.includeToc ? ` id="h-${idx}"` : '';
+    return `<h${level}${idAttr}>${renderInlineRange(ctx, node, from, to).trim()}</h${level}>`;
   }
 
   switch (name) {
-    case 'Paragraph':
+    case 'Paragraph': {
+      const raw = doc.src.slice(node.from, node.to).trim();
+      if (/^\[\^[^\]\s]+\]:[ \t]*/.test(raw)) return '';
       return `<p>${renderInlineRange(ctx, node, node.from, node.to)}</p>`;
+    }
 
     case NodeNames.DisplayMath: {
-      // `\tag{…}` is left in the TeX on purpose: MathJax draws it correctly and
-      // right-aligns it, which is better than a number of our own.
-      const tex = extractMathSource(doc.src, node);
+      let tex = extractMathSource(doc.src, node);
+      const eq = Object.values(doc.equations).find((entry) => entry.from === node.from);
+      if (eq) {
+        tex = tex.replace(/\\label\{[^}\s]+\}/g, '').trim();
+        if (!eq.explicitTag) {
+          tex = `${tex}\n\\tag{${eq.number}}`;
+        }
+        return `<div class="math-block" id="eq-${escapeHTML(eq.id)}">${renderMathTex(ctx, tex, true)}</div>`;
+      }
       return `<div class="math-block">${renderMathTex(ctx, tex, true)}</div>`;
     }
 
@@ -287,8 +416,25 @@ function renderBlock(ctx: RenderContext, node: SyntaxNode): string {
     case 'OrderedList':
       return renderList(ctx, node);
 
-    case 'Blockquote':
-      return `<blockquote>${renderBlocks(ctx, node)}</blockquote>`;
+    case 'Blockquote': {
+      const inner = renderBlocks(ctx, node);
+      const rawLines = doc.src
+        .slice(node.from, node.to)
+        .split('\n')
+        .map((line) => line.replace(/^\s*>\s?/, '').trim());
+      const firstLine = rawLines[0] ?? '';
+      const calloutMatch = CALLOUT_HEADER_RE.exec(firstLine);
+      if (calloutMatch?.[1]) {
+        const type = calloutMatch[1].toLowerCase();
+        const title = (calloutMatch[2] ?? CALLOUT_LABELS[type] ?? type).trim();
+        const strippedBody = inner
+          .replace(/<p>\s*(?:<span class="link">![A-Za-z]+<\/span>|\[![A-Za-z]+\])[^\n]*\n?/, '<p>')
+          .replace(/\n&gt;\s?/g, '\n')
+          .replace(/<p>\s*<\/p>/g, '');
+        return `<div class="callout callout-${type}"><div class="callout-title">${escapeHTML(title)}</div><div class="callout-body">${strippedBody}</div></div>`;
+      }
+      return `<blockquote>${inner}</blockquote>`;
+    }
 
     case 'FencedCode':
     case 'CodeBlock': {
@@ -298,6 +444,10 @@ function renderBlock(ctx: RenderContext, node: SyntaxNode): string {
         .filter((child) => child.name === 'CodeText')
         .map((child) => doc.src.slice(child.from, child.to))
         .join('\n');
+      if (language.toLowerCase() === 'mermaid') {
+        const svg = renderMermaidSVG(code);
+        if (svg) return `<div class="mermaid-block">${svg}</div>`;
+      }
       const cls = language ? ` class="language-${escapeHTML(language)}"` : '';
       const body = (language && ctx.opts.highlight?.(code, language)) || escapeHTML(code);
       return `<pre><code${cls}>${body}</code></pre>`;
@@ -338,9 +488,59 @@ export function renderNodeHTML(
  * Renders the document body (no `<html>` wrapper) as HTML.
  * The exporter wraps this in a full page; the editor slots it into the preview.
  */
+function renderFrontMatterHeader(doc: ParsedDocument): string {
+  const meta = doc.frontMatter.meta;
+  const title = typeof meta['title'] === 'string' ? meta['title'] : '';
+  const author =
+    typeof meta['author'] === 'string'
+      ? meta['author']
+      : Array.isArray(meta['author'])
+        ? meta['author'].join(' · ')
+        : '';
+  const date = typeof meta['date'] === 'string' ? meta['date'] : '';
+  const abstract = typeof meta['abstract'] === 'string' ? meta['abstract'] : '';
+  if (!title && !author && !date && !abstract) return '';
+
+  const parts: string[] = ['<header class="doc-front-matter">'];
+  if (title) parts.push(`<h1 class="fm-title">${escapeHTML(title)}</h1>`);
+  if (author || date) {
+    const metaLine = [author, date].filter(Boolean).map(escapeHTML).join(' · ');
+    parts.push(`<div class="fm-meta">${metaLine}</div>`);
+  }
+  if (abstract) parts.push(`<p class="fm-abstract">${escapeHTML(abstract)}</p>`);
+  parts.push('</header>');
+  return parts.join('');
+}
+
+function renderToc(doc: ParsedDocument): string {
+  if (doc.headings.length === 0) return '';
+  const items = doc.headings
+    .map(
+      (heading, index) =>
+        `<li class="toc-l${Math.min(heading.level, 4)}"><a href="#h-${index}">${escapeHTML(heading.text)}</a></li>`
+    )
+    .join('');
+  return `<nav class="doc-toc" aria-label="目录"><div class="doc-toc-title">目录</div><ul>${items}</ul></nav>`;
+}
+
+function renderFootnotesSection(doc: ParsedDocument): string {
+  const defs = Object.values(doc.footnotes).sort((a, b) => a.index - b.index);
+  if (defs.length === 0) return '';
+  const items = defs
+    .map(
+      (fn) =>
+        `<li id="fn-${escapeHTML(fn.id)}">${escapeHTML(fn.text)} <a class="footnote-backref" href="#fnref-${escapeHTML(fn.id)}">↩</a></li>`
+    )
+    .join('');
+  return `<section class="footnotes"><hr><ol>${items}</ol></section>`;
+}
+
 export function renderHTML(doc: ParsedDocument, opts: RenderOptions = {}): string {
   const ctx = createContext(doc, opts);
+  const fm = renderFrontMatterHeader(doc);
+  const toc = opts.includeToc ? renderToc(doc) : '';
   const body = renderBlocks(ctx, doc.tree.topNode);
+  const footnotes = renderFootnotesSection(doc);
   const className = opts.className ? ` class="${escapeHTML(opts.className)}"` : '';
-  return `<div${className}>${body}</div>`;
+  return `<div${className}>${fm}${toc}${body}${footnotes}</div>`;
 }

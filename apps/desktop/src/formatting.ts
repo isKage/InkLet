@@ -35,9 +35,97 @@ export function toggleLinePrefix(state: EditorState, prefix: string): Transactio
 export function wrapSelection(state: EditorState, before: string, after: string = before): TransactionSpec {
   const { from, to } = state.selection.main;
   const selected = state.doc.sliceString(from, to);
+  if (from < to && from >= before.length && to + after.length <= state.doc.length) {
+    const prev = state.doc.sliceString(from - before.length, from);
+    const next = state.doc.sliceString(to, to + after.length);
+    if (prev === before && next === after) {
+      return {
+        changes: [
+          { from: from - before.length, to: from, insert: '' },
+          { from: to, to: to + after.length, insert: '' },
+        ],
+        selection: { anchor: from - before.length, head: to - before.length },
+      };
+    }
+  }
   return {
     changes: { from, to, insert: `${before}${selected}${after}` },
     selection: { anchor: from + before.length, head: from + before.length + selected.length },
+  };
+}
+
+export function clearLineHeading(state: EditorState): TransactionSpec {
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  const heading = /^#{1,6} /.exec(line.text);
+  if (!heading) return { selection: state.selection };
+  const removed = heading[0].length;
+  return {
+    changes: { from: line.from, to: line.from + removed, insert: '' },
+    selection: { anchor: Math.max(line.from, head - removed) },
+  };
+}
+
+export function insertLink(state: EditorState): TransactionSpec {
+  const { from, to } = state.selection.main;
+  const selected = state.doc.sliceString(from, to);
+  if (selected) {
+    const insert = `[${selected}](url)`;
+    const urlStart = from + selected.length + 3;
+    return {
+      changes: { from, to, insert },
+      selection: { anchor: urlStart, head: urlStart + 3 },
+    };
+  }
+  return {
+    changes: { from, to, insert: '[](url)' },
+    selection: { anchor: from + 1 },
+  };
+}
+
+export function insertImage(state: EditorState): TransactionSpec {
+  const { from, to } = state.selection.main;
+  const selected = state.doc.sliceString(from, to);
+  if (selected) {
+    const insert = `![${selected}](path)`;
+    const pathStart = from + selected.length + 4;
+    return {
+      changes: { from, to, insert },
+      selection: { anchor: pathStart, head: pathStart + 4 },
+    };
+  }
+  return {
+    changes: { from, to, insert: '![](path)' },
+    selection: { anchor: from + 2 },
+  };
+}
+
+export function insertMathBlock(state: EditorState): TransactionSpec {
+  const { from, to } = state.selection.main;
+  const selected = state.doc.sliceString(from, to);
+  const body = selected ? selected : '';
+  const insert = `$$\n${body}\n$$`;
+  return {
+    changes: { from, to, insert },
+    selection: { anchor: from + 3, head: from + 3 + body.length },
+  };
+}
+
+export function clearInlineFormatting(state: EditorState): TransactionSpec {
+  const { from, to } = state.selection.main;
+  if (from === to) return { selection: state.selection };
+  const selected = state.doc.sliceString(from, to);
+  const stripped = selected
+    .replace(/\*\*([\s\S]+?)\*\*/g, '$1')
+    .replace(/__([\s\S]+?)__/g, '$1')
+    .replace(/\+\+([\s\S]+?)\+\+/g, '$1')
+    .replace(/~~([\s\S]+?)~~/g, '$1')
+    .replace(/\*([^*\n]+?)\*/g, '$1')
+    .replace(/_([^_\n]+?)_/g, '$1')
+    .replace(/`([^`\n]+?)`/g, '$1');
+  return {
+    changes: { from, to, insert: stripped },
+    selection: { anchor: from, head: from + stripped.length },
   };
 }
 

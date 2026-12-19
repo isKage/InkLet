@@ -193,6 +193,15 @@ export const theme = EditorView.theme({
     fontSize: '0',
     lineHeight: '0',
     color: t('--ink-task', '#a8792f'),
+    cursor: 'pointer',
+    transition: 'transform 100ms ease',
+  },
+  '.ink-task:hover': {
+    transform: 'scale(1.08)',
+  },
+  '.ink-task-done': {
+    textDecoration: 'line-through',
+    opacity: '0.56',
   },
   '.ink-task::before': {
     content: '""',
@@ -231,7 +240,7 @@ export const theme = EditorView.theme({
   // A block widget is a sibling of the lines, not inside one, so it does not
   // inherit `.cm-line`'s side padding: without this the grey box came out 56px
   // wider than the prose above it.
-  '.ink-code-block': { padding: `0 ${PAD}` },
+  '.ink-code-block': { padding: `0 ${PAD}`, position: 'relative' },
   '.ink-code-block pre': {
     margin: '0.5em 0',
     padding: '12px 16px',
@@ -245,6 +254,65 @@ export const theme = EditorView.theme({
     fontFamily: MONO,
     fontSize: '0.86em',
     lineHeight: '1.6',
+  },
+  '.ink-code-tools': {
+    position: 'absolute',
+    top: '8px',
+    right: `calc(${PAD} + 10px)`,
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    opacity: '0.5',
+    transition: 'opacity 140ms ease',
+    zIndex: '2',
+  },
+  '.ink-code-block:hover .ink-code-tools': {
+    opacity: '1',
+  },
+  '.ink-code-lang': {
+    fontFamily: t('--ink-sans', '-apple-system, BlinkMacSystemFont, sans-serif'),
+    fontSize: '10.5px',
+    fontWeight: '600',
+    letterSpacing: '0.03em',
+    textTransform: 'uppercase',
+    color: t('--ink-muted', '#64646f'),
+    padding: '2px 6px',
+    borderRadius: '4px',
+    backgroundColor: t('--ink-hover', 'rgba(20, 20, 30, 0.05)'),
+    userSelect: 'none',
+    pointerEvents: 'none',
+  },
+  '.ink-code-copy': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '24px',
+    height: '24px',
+    padding: '0',
+    border: `1px solid ${t('--ink-border', 'rgba(20, 20, 30, 0.14)')}`,
+    borderRadius: '6px',
+    backgroundColor: t('--ink-elevated', '#ffffff'),
+    color: t('--ink-muted', '#64646f'),
+    cursor: 'pointer',
+    boxShadow: t('--ink-shadow-1', '0 1px 1px rgba(20, 20, 30, 0.08)'),
+    transition: 'color 120ms ease, border-color 120ms ease, background-color 120ms ease',
+  },
+  '.ink-code-copy:hover': {
+    color: t('--ink-fg', '#1b1b1f'),
+    borderColor: t('--ink-accent', '#a8792f'),
+  },
+  '.ink-code-copy.copied': {
+    color: t('--ink-good', '#17703a'),
+    borderColor: t('--ink-good', '#17703a'),
+  },
+  '.ink-code-copy svg': {
+    width: '13px',
+    height: '13px',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: '1.5',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
   },
 
   // Thematic break
@@ -344,7 +412,67 @@ export const theme = EditorView.theme({
   // Same inset as the code block: tables align with the text column. Separate
   // borders, so the outer frame can be rounded and a theme can drop the inner
   // grid for a booktabs look.
-  '.ink-table-editable': { padding: `0 ${PAD}` },
+  '.ink-table-editable': { padding: `0 ${PAD}`, position: 'relative' },
+  '.ink-table-toolbar': {
+    position: 'absolute',
+    top: '-10px',
+    right: `calc(${PAD} + 8px)`,
+    zIndex: '4',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '2px',
+    padding: '3px 4px',
+    borderRadius: '8px',
+    border: `1px solid ${t('--ink-border', 'rgba(20, 20, 30, 0.14)')}`,
+    backgroundColor: t('--ink-popover', 'rgba(252, 252, 254, 0.94)'),
+    backdropFilter: 'saturate(180%) blur(18px)',
+    boxShadow: t('--ink-shadow-2', '0 12px 32px rgba(20, 20, 30, 0.18)'),
+    opacity: '0',
+    transform: 'translateY(3px)',
+    pointerEvents: 'none',
+    transition: 'opacity 140ms ease, transform 140ms ease',
+  },
+  '.ink-table-editable:hover .ink-table-toolbar, .ink-table-editable.editing .ink-table-toolbar': {
+    opacity: '1',
+    transform: 'translateY(0)',
+    pointerEvents: 'auto',
+  },
+  '.ink-table-btn': {
+    width: '24px',
+    height: '22px',
+    padding: '0',
+    border: 'none',
+    borderRadius: '5px',
+    background: 'transparent',
+    color: t('--ink-muted', '#64646f'),
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer',
+    transition: 'background-color 120ms ease, color 120ms ease',
+  },
+  '.ink-table-btn:hover': {
+    backgroundColor: t('--ink-hover', 'rgba(20, 20, 30, 0.06)'),
+    color: t('--ink-fg', '#1b1b1f'),
+  },
+  '.ink-table-btn.danger:hover': {
+    color: t('--ink-bad', '#b3261e'),
+  },
+  '.ink-table-btn svg': {
+    width: '13px',
+    height: '13px',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: '1.45',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  },
+  '.ink-table-sep': {
+    width: '1px',
+    height: '13px',
+    margin: '0 2px',
+    backgroundColor: t('--ink-hairline', 'rgba(20, 20, 30, 0.1)'),
+  },
   '.ink-table-editable table': {
     borderCollapse: 'separate',
     borderSpacing: '0',
@@ -444,13 +572,259 @@ export const theme = EditorView.theme({
     boxShadow: `0 1px 0 ${LINE}, -1px 0 0 ${LINE}, 1px 0 0 ${LINE}`,
   },
   '.ink-math-preview': {
-    margin: '4px var(--ink-line-pad, 28px) 10px',
-    padding: '10px 14px',
-    borderRadius: '8px',
-    border: `1px solid ${LINE}`,
-    backgroundColor: t('--ink-paper', '#fff'),
-    boxShadow: '0 8px 24px rgba(20, 20, 30, 0.10)',
+    margin: '6px var(--ink-line-pad, 28px) 12px',
+    padding: '12px 16px',
+    borderRadius: '10px',
+    border: `1px solid ${t('--ink-border', 'rgba(20, 20, 30, 0.14)')}`,
+    backgroundColor: t('--ink-elevated', '#fff'),
+    boxShadow: t('--ink-shadow-2', '0 10px 28px rgba(20, 20, 30, 0.10)'),
     overflowX: 'auto',
+  },
+
+  // Search highlights
+  '.ink-search-match': {
+    backgroundColor: t('--ink-accent-soft', 'rgba(168, 121, 47, 0.22)'),
+    borderRadius: '3px',
+    boxShadow: `0 0 0 1px ${t('--ink-accent-soft', 'rgba(168, 121, 47, 0.28)')}`,
+  },
+  '.ink-search-match-active': {
+    backgroundColor: t('--ink-selection', 'rgba(168, 121, 47, 0.36)'),
+    outline: `1.5px solid ${t('--ink-accent', '#a8792f')}`,
+    borderRadius: '3px',
+  },
+
+  // Focus & Typewriter modes
+  '&.ink-focus-mode .cm-line': {
+    opacity: '0.28',
+    transition: 'opacity 180ms ease',
+  },
+  '&.ink-focus-mode .cm-line:hover': {
+    opacity: '0.62',
+  },
+  '&.ink-focus-mode .cm-line.ink-focus-active': {
+    opacity: '1',
+  },
+  '&.ink-focus-mode .ink-code-block, &.ink-focus-mode .ink-table-editable, &.ink-focus-mode .ink-math-block, &.ink-focus-mode .ink-rule': {
+    opacity: '0.35',
+    transition: 'opacity 180ms ease',
+  },
+  '&.ink-focus-mode .ink-code-block:hover, &.ink-focus-mode .ink-table-editable:hover, &.ink-focus-mode .ink-math-block:hover, &.ink-focus-mode .ink-rule:hover': {
+    opacity: '0.88',
+  },
+  '&.ink-typewriter-mode .cm-content': {
+    paddingTop: '38vh',
+    paddingBottom: '48vh',
+  },
+  '&.ink-source-mode .cm-scroller': {
+    fontFamily: MONO,
+    fontSize: 'calc(var(--ink-editor-size, 19px) * 0.84)',
+    lineHeight: '1.7',
+  },
+
+  // Inline math live preview chip
+  '.ink-inline-math-preview': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    marginLeft: '6px',
+    padding: '1px 7px',
+    borderRadius: '6px',
+    border: `1px solid ${t('--ink-border', 'rgba(20, 20, 30, 0.14)')}`,
+    backgroundColor: t('--ink-elevated', '#ffffff'),
+    boxShadow: t('--ink-shadow-1', '0 1px 2px rgba(20, 20, 30, 0.08)'),
+    verticalAlign: 'middle',
+    fontSize: '0.92em',
+  },
+  '.ink-inline-math-preview.error': {
+    color: t('--ink-bad', '#b3261e'),
+  },
+
+  // Math autocomplete floating popup
+  '.ink-math-ac': {
+    position: 'fixed',
+    zIndex: '90',
+    minWidth: '210px',
+    maxWidth: '280px',
+    maxHeight: '220px',
+    overflow: 'auto',
+    padding: '4px',
+    borderRadius: '9px',
+    border: `1px solid ${t('--ink-border', 'rgba(20, 20, 30, 0.14)')}`,
+    backgroundColor: t('--ink-popover', 'rgba(252, 252, 254, 0.94)'),
+    backdropFilter: 'saturate(180%) blur(20px)',
+    boxShadow: t('--ink-shadow-2', '0 12px 32px rgba(20, 20, 30, 0.18)'),
+  },
+  '.ink-math-ac.hidden': {
+    display: 'none',
+  },
+  '.ink-math-ac-item': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '10px',
+    width: '100%',
+    padding: '5px 8px',
+    border: 'none',
+    borderRadius: '6px',
+    background: 'transparent',
+    color: t('--ink-fg', '#1b1b1f'),
+    fontFamily: MONO,
+    fontSize: '12px',
+    cursor: 'pointer',
+    textAlign: 'left',
+  },
+  '.ink-math-ac-item.active, .ink-math-ac-item:hover': {
+    backgroundColor: t('--ink-accent-soft', 'rgba(168, 121, 47, 0.14)'),
+    color: t('--ink-accent-strong', '#8f6420'),
+  },
+  '.ink-math-ac-detail': {
+    fontFamily: t('--ink-sans', '-apple-system, sans-serif'),
+    fontSize: '11px',
+    color: t('--ink-muted', '#64646f'),
+  },
+
+  // Front matter property card
+  '.ink-frontmatter-card': {
+    margin: `0 ${PAD} 18px`,
+    padding: '12px 16px',
+    borderRadius: '10px',
+    border: `1px solid ${t('--ink-hairline', 'rgba(20, 20, 30, 0.08)')}`,
+    backgroundColor: t('--ink-chrome', '#f5f5f8'),
+    fontFamily: t('--ink-sans', '-apple-system, sans-serif'),
+    cursor: 'pointer',
+  },
+  '.ink-fm-head': {
+    fontSize: '12.5px',
+    fontWeight: '600',
+    color: t('--ink-fg', '#1b1b1f'),
+    marginBottom: '6px',
+  },
+  '.ink-fm-grid': {
+    margin: '0',
+    display: 'grid',
+    gridTemplateColumns: 'auto 1fr',
+    gap: '4px 12px',
+    fontSize: '12px',
+  },
+  '.ink-fm-grid dt': {
+    color: t('--ink-muted', '#64646f'),
+    fontFamily: MONO,
+  },
+  '.ink-fm-grid dd': {
+    margin: '0',
+    color: t('--ink-fg', '#1b1b1f'),
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '4px',
+  },
+  '.ink-fm-tag': {
+    display: 'inline-block',
+    padding: '1px 7px',
+    borderRadius: '999px',
+    backgroundColor: t('--ink-accent-soft', 'rgba(168, 121, 47, 0.14)'),
+    color: t('--ink-accent-strong', '#8f6420'),
+    fontSize: '11px',
+  },
+
+  // Academic callouts
+  '.ink-callout': {
+    boxShadow: 'inset 3.5px 0 0 var(--callout-color, var(--ink-accent))',
+    backgroundColor: 'color-mix(in srgb, var(--callout-color, var(--ink-accent)) 7%, var(--ink-paper, #fff))',
+    borderRadius: '0',
+  },
+  '.ink-callout.ink-comment-first': {
+    borderTopLeftRadius: '8px',
+    borderTopRightRadius: '8px',
+  },
+  '.ink-callout.ink-comment-last': {
+    borderBottomLeftRadius: '8px',
+    borderBottomRightRadius: '8px',
+  },
+  '.ink-callout-note': { '--callout-color': '#3b82f6' },
+  '.ink-callout-tip': { '--callout-color': '#16a34a' },
+  '.ink-callout-important': { '--callout-color': '#8b5cf6' },
+  '.ink-callout-warning': { '--callout-color': '#d97706' },
+  '.ink-callout-caution': { '--callout-color': '#dc2626' },
+  '.ink-callout-theorem': { '--callout-color': '#2563eb' },
+  '.ink-callout-lemma': { '--callout-color': '#0891b2' },
+  '.ink-callout-proof': { '--callout-color': '#64748b' },
+  '.ink-callout-definition': { '--callout-color': '#059669' },
+  '.ink-callout-example': { '--callout-color': '#a8792f' },
+  '.ink-callout-header': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    fontFamily: t('--ink-sans', '-apple-system, sans-serif'),
+    fontWeight: '600',
+    fontSize: '0.9em',
+    color: 'var(--callout-color, var(--ink-accent))',
+  },
+  '.ink-callout-header svg': {
+    width: '14px',
+    height: '14px',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: '1.6',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  },
+
+  // Footnotes & equation cross-references
+  '.ink-footnote-ref': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: '1.15em',
+    height: '1.15em',
+    padding: '0 3px',
+    marginLeft: '1px',
+    borderRadius: '4px',
+    backgroundColor: t('--ink-accent-soft', 'rgba(168, 121, 47, 0.14)'),
+    color: t('--ink-accent-strong', '#8f6420'),
+    fontFamily: t('--ink-sans', '-apple-system, sans-serif'),
+    fontSize: '0.68em',
+    fontWeight: '600',
+    cursor: 'pointer',
+    verticalAlign: 'super',
+    lineHeight: '1',
+  },
+  '.ink-footnote-def': {
+    fontSize: '0.86em',
+    color: t('--ink-muted', '#64646f'),
+  },
+  '.ink-eqref': {
+    color: t('--ink-link', '#1556a3'),
+    fontFamily: t('--ink-sans', '-apple-system, sans-serif'),
+    fontSize: '0.9em',
+    padding: '0 2px',
+    borderRadius: '4px',
+    cursor: 'pointer',
+  },
+  '.ink-eqref:hover': {
+    backgroundColor: t('--ink-accent-soft', 'rgba(168, 121, 47, 0.14)'),
+  },
+
+  // Mermaid diagrams
+  '.ink-mermaid-block': {
+    padding: `0.5em ${PAD}`,
+  },
+  '.ink-mermaid-card': {
+    position: 'relative',
+    display: 'flex',
+    justifyContent: 'center',
+    padding: '18px 16px',
+    borderRadius: '10px',
+    border: `1px solid ${t('--ink-hairline', 'rgba(20, 20, 30, 0.08)')}`,
+    backgroundColor: t('--ink-elevated', '#ffffff'),
+    overflowX: 'auto',
+    cursor: 'pointer',
+  },
+  '.ink-mermaid-card .ink-code-tools': {
+    right: '10px',
+    top: '8px',
+  },
+  '.ink-mermaid-svg': {
+    maxWidth: '100%',
+    height: 'auto',
   },
 
   '.ink-hidden': { display: 'none' },

@@ -15,6 +15,8 @@ export interface Strings {
   readonly dark: string;
   readonly ink: string;
   readonly mono: string;
+  readonly sage: string;
+  readonly dusk: string;
   readonly fontSize: string;
   readonly language: string;
   readonly done: string;
@@ -95,6 +97,110 @@ export interface Strings {
   readonly shortcutNewWindow: string;
   readonly livePreview: string;
   readonly splitView: string;
+  readonly sourceMode: string;
+  readonly modeLiveShort: string;
+  readonly modeSplitShort: string;
+  readonly modeSourceShort: string;
+
+  // --- v0.2.0 Typora-suite strings
+  readonly focusMode: string;
+  readonly typewriterMode: string;
+  readonly autoSave: string;
+  readonly find: string;
+  readonly replace: string;
+  readonly findPlaceholder: string;
+  readonly replacePlaceholder: string;
+  readonly matchCase: string;
+  readonly wholeWord: string;
+  readonly regexpMode: string;
+  readonly prevMatch: string;
+  readonly nextMatch: string;
+  readonly replaceOne: string;
+  readonly replaceAll: string;
+  readonly toggleReplace: string;
+  readonly close: string;
+  readonly quickOpen: string;
+  readonly quickOpenPlaceholder: string;
+  readonly quickOpenEmpty: string;
+  readonly quickOpenHintFiles: string;
+  readonly quickOpenHintHeadings: string;
+  readonly treeFilterPlaceholder: string;
+  readonly clearFilter: string;
+  readonly exportHtml: string;
+  readonly exportHtmlDialogTitle: string;
+  readonly exportHtmlDone: string;
+  readonly htmlCopied: string;
+  readonly recentFolders: string;
+  readonly statsTitle: string;
+  readonly statsWords: string;
+  readonly statsChars: string;
+  readonly statsCharsNoSpace: string;
+  readonly statsLines: string;
+  readonly statsParagraphs: string;
+  readonly statsHeadings: string;
+  readonly statsFormulas: string;
+  readonly statsReading: string;
+  readonly statsSelection: string;
+  readonly readingMinutes: (min: number) => string;
+  readonly wordCountShort: (count: number) => string;
+  readonly toggleSidebar: string;
+  readonly openSettings: string;
+  readonly bold: string;
+  readonly italic: string;
+  readonly inlineCode: string;
+  readonly hyperlink: string;
+  readonly mathBlock: string;
+  readonly insertTable: string;
+  readonly clearFormat: string;
+  readonly copyAsHtml: string;
+  readonly shortcutQuickOpen: string;
+  readonly shortcutFind: string;
+  readonly shortcutFindReplace: string;
+  readonly shortcutFocus: string;
+  readonly shortcutTypewriter: string;
+  readonly shortcutSidebar: string;
+  readonly shortcutExportPdf: string;
+  readonly shortcutBold: string;
+  readonly shortcutItalic: string;
+  readonly shortcutLink: string;
+  readonly shortcutMathBlock: string;
+  readonly shortcutTable: string;
+  readonly shortcutGuide: string;
+  readonly emptyHintOpen: string;
+  readonly emptyHintQuickOpen: string;
+  readonly emptyHintSettings: string;
+  // --- v0.2.0 extended suite
+  readonly globalSearch: string;
+  readonly globalSearchPlaceholder: string;
+  readonly globalSearchEmpty: string;
+  readonly globalSearchHint: string;
+  readonly globalSearchCount: (count: number) => string;
+  readonly imageAssetDir: string;
+  readonly imagePasted: (rel: string) => string;
+  readonly exportTitle: string;
+  readonly exportFormat: string;
+  readonly exportStyle: string;
+  readonly exportStylePrint: string;
+  readonly exportStyleTheme: string;
+  readonly exportPaper: string;
+  readonly exportToc: string;
+  readonly exportPageNumbers: string;
+  readonly exportRun: string;
+  readonly exportTexDone: string;
+  readonly exportDocxDone: string;
+  readonly tabCloseOthers: string;
+  readonly tabCloseRight: string;
+  readonly tabCopyRelPath: string;
+  readonly tabReveal: string;
+  readonly customThemes: string;
+  readonly openThemesDir: string;
+  readonly refreshThemes: string;
+  readonly customThemesEmpty: string;
+  readonly externalReloaded: (name: string) => string;
+  readonly externalConflict: (name: string) => string;
+  readonly insertMermaid: string;
+  readonly insertCallout: string;
+  readonly shortcutGlobalSearch: string;
 
   // --- status bar and diagnostics
   readonly charCount: (count: number) => string;
@@ -151,6 +257,8 @@ export const STRINGS: Record<Lang, Strings> = {
     dark: '深色',
     ink: '水墨',
     mono: '等宽',
+    sage: '青苔',
+    dusk: '暮蓝',
     fontSize: '界面字号',
     language: '界面语言',
     done: '完成',
@@ -231,6 +339,108 @@ export const STRINGS: Record<Lang, Strings> = {
     shortcutNewWindow: '新窗口',
     livePreview: '实时渲染',
     splitView: '左右对照',
+    sourceMode: '源代码模式',
+    modeLiveShort: '实时',
+    modeSplitShort: '对照',
+    modeSourceShort: '源码',
+
+    focusMode: '专注模式',
+    typewriterMode: '打字机模式',
+    autoSave: '自动保存',
+    find: '查找',
+    replace: '替换',
+    findPlaceholder: '查找…',
+    replacePlaceholder: '替换为…',
+    matchCase: '区分大小写',
+    wholeWord: '全词匹配',
+    regexpMode: '正则表达式',
+    prevMatch: '上一个',
+    nextMatch: '下一个',
+    replaceOne: '替换',
+    replaceAll: '全部替换',
+    toggleReplace: '展开/收起替换',
+    close: '关闭',
+    quickOpen: '快速打开',
+    quickOpenPlaceholder: '输入文件名，或以 # 开头跳转标题…',
+    quickOpenEmpty: '没有匹配结果',
+    quickOpenHintFiles: '↑↓ 选择 · ↵ 打开 · Esc 关闭',
+    quickOpenHintHeadings: '输入 # 筛选当前文档标题',
+    treeFilterPlaceholder: '筛选文件…',
+    clearFilter: '清除筛选',
+    exportHtml: '导出 HTML…',
+    exportHtmlDialogTitle: '导出为 HTML',
+    exportHtmlDone: 'HTML 导出成功',
+    htmlCopied: '已复制为 HTML',
+    recentFolders: '最近打开',
+    statsTitle: '字数统计',
+    statsWords: '词数',
+    statsChars: '字符数',
+    statsCharsNoSpace: '字符（无空格）',
+    statsLines: '行数',
+    statsParagraphs: '段落数',
+    statsHeadings: '标题数',
+    statsFormulas: '公式数',
+    statsReading: '预计阅读',
+    statsSelection: '已选中',
+    readingMinutes: (min) => (min === 0 ? '—' : `约 ${min} 分钟`),
+    wordCountShort: (count) => `${count} 词`,
+    toggleSidebar: '显示 / 隐藏侧栏',
+    openSettings: '设置',
+    bold: '加粗',
+    italic: '斜体',
+    inlineCode: '行内代码',
+    hyperlink: '超链接',
+    mathBlock: '公式块',
+    insertTable: '表格…',
+    clearFormat: '清除格式',
+    copyAsHtml: '复制为 HTML',
+    shortcutQuickOpen: '快速打开 / 标题跳转',
+    shortcutFind: '查找',
+    shortcutFindReplace: '查找与替换',
+    shortcutFocus: '专注模式',
+    shortcutTypewriter: '打字机模式',
+    shortcutSidebar: '显示 / 隐藏侧栏',
+    shortcutExportPdf: '导出 PDF',
+    shortcutBold: '加粗',
+    shortcutItalic: '斜体',
+    shortcutLink: '超链接',
+    shortcutMathBlock: '公式块',
+    shortcutTable: '插入表格',
+    shortcutGuide: '使用指南',
+    emptyHintOpen: '打开文件夹',
+    emptyHintQuickOpen: '快速打开',
+    emptyHintSettings: '偏好设置',
+    globalSearch: '全局搜索',
+    globalSearchPlaceholder: '搜索工作区所有文本内容…',
+    globalSearchEmpty: '没有找到匹配内容',
+    globalSearchHint: '↑↓ 选择 · ↵ 打开并定位 · Esc 关闭',
+    globalSearchCount: (count) => `${count} 处匹配`,
+    imageAssetDir: '图片保存目录',
+    imagePasted: (rel) => `已保存图片到 ${rel}`,
+    exportTitle: '导出文档',
+    exportFormat: '导出格式',
+    exportStyle: '排版风格',
+    exportStylePrint: '学术打印',
+    exportStyleTheme: '跟随当前主题',
+    exportPaper: '纸张规格',
+    exportToc: '自动生成目录',
+    exportPageNumbers: '显示页码',
+    exportRun: '导出…',
+    exportTexDone: 'LaTeX 导出成功',
+    exportDocxDone: 'Word 导出成功',
+    tabCloseOthers: '关闭其他标签页',
+    tabCloseRight: '关闭右侧标签页',
+    tabCopyRelPath: '复制相对路径',
+    tabReveal: '在文件管理器中显示',
+    customThemes: '自定义 CSS 主题',
+    openThemesDir: '打开主题目录',
+    refreshThemes: '刷新',
+    customThemesEmpty: '放入 .css 文件覆写 --ink-* 变量即可生效',
+    externalReloaded: (name) => `${name} 已在外部更新并重新载入`,
+    externalConflict: (name) => `${name} 在磁盘上已被修改，保存前请注意冲突`,
+    insertMermaid: 'Mermaid 图表',
+    insertCallout: '提示框 / 定理',
+    shortcutGlobalSearch: '全局全文搜索',
 
     charCount: (count) => `${count} 字符`,
     parseTime: (ms) => `解析 ${ms}ms`,
@@ -288,6 +498,8 @@ export const STRINGS: Record<Lang, Strings> = {
     dark: 'Dark',
     ink: 'Ink',
     mono: 'Mono',
+    sage: 'Sage',
+    dusk: 'Dusk',
     fontSize: 'Interface size',
     language: 'Interface language',
     done: 'Done',
@@ -368,6 +580,108 @@ export const STRINGS: Record<Lang, Strings> = {
     shortcutNewWindow: 'New window',
     livePreview: 'Live preview',
     splitView: 'Split view',
+    sourceMode: 'Source mode',
+    modeLiveShort: 'Live',
+    modeSplitShort: 'Split',
+    modeSourceShort: 'Source',
+
+    focusMode: 'Focus Mode',
+    typewriterMode: 'Typewriter Mode',
+    autoSave: 'Auto-Save',
+    find: 'Find',
+    replace: 'Replace',
+    findPlaceholder: 'Find…',
+    replacePlaceholder: 'Replace with…',
+    matchCase: 'Match case',
+    wholeWord: 'Whole word',
+    regexpMode: 'Regular expression',
+    prevMatch: 'Previous',
+    nextMatch: 'Next',
+    replaceOne: 'Replace',
+    replaceAll: 'Replace All',
+    toggleReplace: 'Toggle replace',
+    close: 'Close',
+    quickOpen: 'Quick Open',
+    quickOpenPlaceholder: 'Type a file name, or # to jump to a heading…',
+    quickOpenEmpty: 'No matches found',
+    quickOpenHintFiles: '↑↓ Select · ↵ Open · Esc Close',
+    quickOpenHintHeadings: 'Prefix with # to search headings',
+    treeFilterPlaceholder: 'Filter files…',
+    clearFilter: 'Clear filter',
+    exportHtml: 'Export HTML…',
+    exportHtmlDialogTitle: 'Export as HTML',
+    exportHtmlDone: 'HTML exported',
+    htmlCopied: 'Copied as HTML',
+    recentFolders: 'Recent Folders',
+    statsTitle: 'Word Count',
+    statsWords: 'Words',
+    statsChars: 'Characters',
+    statsCharsNoSpace: 'No spaces',
+    statsLines: 'Lines',
+    statsParagraphs: 'Paragraphs',
+    statsHeadings: 'Headings',
+    statsFormulas: 'Formulas',
+    statsReading: 'Reading time',
+    statsSelection: 'Selected',
+    readingMinutes: (min) => (min === 0 ? '—' : `~${min} min`),
+    wordCountShort: (count) => `${count} words`,
+    toggleSidebar: 'Toggle sidebar',
+    openSettings: 'Settings',
+    bold: 'Bold',
+    italic: 'Italic',
+    inlineCode: 'Inline Code',
+    hyperlink: 'Hyperlink',
+    mathBlock: 'Math Block',
+    insertTable: 'Table…',
+    clearFormat: 'Clear Format',
+    copyAsHtml: 'Copy as HTML',
+    shortcutQuickOpen: 'Quick Open / Headings',
+    shortcutFind: 'Find',
+    shortcutFindReplace: 'Find & Replace',
+    shortcutFocus: 'Focus Mode',
+    shortcutTypewriter: 'Typewriter Mode',
+    shortcutSidebar: 'Toggle Sidebar',
+    shortcutExportPdf: 'Export PDF',
+    shortcutBold: 'Bold',
+    shortcutItalic: 'Italic',
+    shortcutLink: 'Hyperlink',
+    shortcutMathBlock: 'Math Block',
+    shortcutTable: 'Insert Table',
+    shortcutGuide: 'Guide',
+    emptyHintOpen: 'Open Folder',
+    emptyHintQuickOpen: 'Quick Open',
+    emptyHintSettings: 'Preferences',
+    globalSearch: 'Search Workspace',
+    globalSearchPlaceholder: 'Search text across all files…',
+    globalSearchEmpty: 'No matches found',
+    globalSearchHint: '↑↓ Select · ↵ Open & jump · Esc Close',
+    globalSearchCount: (count) => `${count} hits`,
+    imageAssetDir: 'Image folder',
+    imagePasted: (rel) => `Saved image to ${rel}`,
+    exportTitle: 'Export Document',
+    exportFormat: 'Format',
+    exportStyle: 'Style',
+    exportStylePrint: 'Academic Print',
+    exportStyleTheme: 'Match Theme',
+    exportPaper: 'Paper Size',
+    exportToc: 'Include Table of Contents',
+    exportPageNumbers: 'Show Page Numbers',
+    exportRun: 'Export…',
+    exportTexDone: 'LaTeX exported',
+    exportDocxDone: 'Word document exported',
+    tabCloseOthers: 'Close Others',
+    tabCloseRight: 'Close to the Right',
+    tabCopyRelPath: 'Copy Relative Path',
+    tabReveal: 'Reveal in File Manager',
+    customThemes: 'Custom CSS Themes',
+    openThemesDir: 'Open Folder',
+    refreshThemes: 'Refresh',
+    customThemesEmpty: 'Drop .css files overriding --ink-* variables here',
+    externalReloaded: (name) => `${name} was updated on disk and reloaded`,
+    externalConflict: (name) => `${name} changed on disk (unsaved edits kept)`,
+    insertMermaid: 'Mermaid Diagram',
+    insertCallout: 'Callout / Theorem',
+    shortcutGlobalSearch: 'Search Workspace',
 
     charCount: (count) => `${count} characters`,
     parseTime: (ms) => `parsed in ${ms}ms`,

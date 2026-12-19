@@ -26,8 +26,15 @@
       html[data-theme="mono"] {
         background: #fcfcfb;
       }
+      html[data-theme="sage"] {
+        background: #f4f7f4;
+      }
       html[data-theme="dark"] {
         background: #1e1e23;
+        color-scheme: dark;
+      }
+      html[data-theme="dusk"] {
+        background: #1a1f2b;
         color-scheme: dark;
       }
       body {
@@ -36,7 +43,8 @@
         color: #1b1b1f;
         font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
       }
-      html[data-theme="dark"] body {
+      html[data-theme="dark"] body,
+      html[data-theme="dusk"] body {
         color: #e9e9ef;
       }
       body:not(.ready) > * {
@@ -44,8 +52,6 @@
       }
     </style>
     <script>
-      // Apply the stored look before the first paint, so the theme and the
-      // document metrics never flash their defaults.
       try {
         var saved = JSON.parse(localStorage.getItem('inklet.settings') || 'null');
         if (saved) {
@@ -69,19 +75,10 @@
     -->
     <svg class="mark-defs" aria-hidden="true" focusable="false">
       <symbol id="inklet-mark" viewBox="143 138 234 234">
-        <!-- L first, so the keyline can cut it -->
         <path
           d="M238 185a17 17 0 0 1 34 0v123h63a13.5 13.5 0 0 1 0 27h-88a9 9 0 0 1-9-9z"
           fill="currentColor"
         />
-        <!--
-          The stroke is deliberately not clipped. A clipPath inside a <symbol>
-          that is instantiated through <use> is unreliable in WebKit: Safari and
-          the Tauri WKWebView drop the whole clipped group, which left the mark
-          as a bare "IL". Nothing needs clipping anyway — the I is painted last
-          and covers the stroke's start, and the keyline cap ends on the white
-          plate, so it cannot show past the I.
-        -->
         <path
           d="M196 283 320 185"
           fill="none"
@@ -97,17 +94,68 @@
           stroke-width="34"
           stroke-linecap="round"
         />
-        <!-- I last: it hides the stroke's start -->
         <rect x="175" y="168" width="34" height="169" rx="17" fill="currentColor" />
       </symbol>
     </svg>
+
     <header class="titlebar">
-      <div class="brand" id="brand" title="InkLet · 学术草稿编辑器">
-        <svg class="mark" aria-hidden="true" focusable="false"><use href="#inklet-mark" /></svg>
-        <span class="app-name">InkLet</span>
+      <div class="tb-left">
+        <button id="titleSidebarToggle" class="ghost icon" title="显示 / 隐藏侧栏" aria-label="显示 / 隐藏侧栏">
+          <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2.2" />
+            <path d="M5.8 2.6v10.8" />
+          </svg>
+        </button>
+        <div class="brand" id="brand" title="InkLet · 学术草稿编辑器">
+          <svg class="mark" aria-hidden="true" focusable="false"><use href="#inklet-mark" /></svg>
+          <span class="app-name">InkLet</span>
+        </div>
+      </div>
+
+      <div class="tb-center">
+        <div class="view-switcher seg" role="tablist" aria-label="视图模式">
+          <button type="button" id="modeLiveBtn" data-mode="live" class="active" role="tab" aria-selected="true">实时</button>
+          <button type="button" id="modeSplitBtn" data-mode="split" role="tab" aria-selected="false">对照</button>
+          <button type="button" id="modeSourceBtn" data-mode="source" role="tab" aria-selected="false">源码</button>
+        </div>
       </div>
 
       <div class="toolbar">
+        <button id="quickOpenBtn" class="ghost icon" title="快速打开 (⌘P)" aria-label="快速打开">
+          <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <circle cx="7.1" cy="7.1" r="4.3" />
+            <path d="m10.4 10.4 3.2 3.2" />
+          </svg>
+        </button>
+        <button id="globalSearchBtn" class="ghost icon" title="全局搜索 (⌘⇧F)" aria-label="全局搜索">
+          <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <rect x="2.2" y="2.4" width="9.2" height="11.2" rx="1.5" />
+            <path d="M4.6 5.6h4.4M4.6 8.2h2.8" />
+            <circle cx="11.6" cy="10.8" r="2.1" />
+            <path d="m13.1 12.3 1.3 1.3" />
+          </svg>
+        </button>
+        <button id="findBtn" class="ghost icon" title="查找 (⌘F)" aria-label="查找">
+          <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M2.5 4.2h11M2.5 8h6.5M2.5 11.8h4.5" />
+            <circle cx="11.4" cy="10.6" r="2.2" />
+            <path d="m13 12.2 1.4 1.4" />
+          </svg>
+        </button>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <button id="focusModeBtn" class="ghost icon" title="专注模式 (F8)" aria-label="专注模式" aria-pressed="false">
+          <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M2.3 5.2V3.4a1.1 1.1 0 0 1 1.1-1.1h1.8M10.8 2.3h1.8a1.1 1.1 0 0 1 1.1 1.1v1.8M13.7 10.8v1.8a1.1 1.1 0 0 1-1.1 1.1h-1.8M5.2 13.7H3.4a1.1 1.1 0 0 1-1.1-1.1v-1.8" />
+            <circle cx="8" cy="8" r="2" />
+          </svg>
+        </button>
+        <button id="typewriterModeBtn" class="ghost icon" title="打字机模式 (F9)" aria-label="打字机模式" aria-pressed="false">
+          <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M2.2 8h2.6M11.2 8h2.6" />
+            <rect x="4.8" y="5.6" width="6.4" height="4.8" rx="1.2" />
+          </svg>
+        </button>
+        <span class="tb-sep" aria-hidden="true"></span>
         <button id="openFolder" class="ghost">选择文件夹</button>
         <button id="terminalToggle" class="ghost icon" title="终端" aria-label="打开终端">
           <svg class="term-glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -116,7 +164,17 @@
             <path d="M8.3 9.7h3.2" />
           </svg>
         </button>
-        <button id="themeToggle" class="ghost icon" title="切换浅色 / 深色" aria-label="切换主题">☾</button>
+        <button id="themeToggle" class="ghost icon" title="切换浅色 / 深色" aria-label="切换主题">
+          <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M12.9 9.7A5.2 5.2 0 1 1 6.3 3.1a4.1 4.1 0 0 0 6.6 6.6Z" />
+          </svg>
+        </button>
+        <button id="settingsBtn" class="ghost icon" title="设置 (⌘,)" aria-label="设置">
+          <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <circle cx="8" cy="8" r="2.1" />
+            <path d="M8 1.9v1.4M8 12.7v1.4M3.7 3.7l1 1M11.3 11.3l1 1M1.9 8h1.4M12.7 8h1.4M3.7 12.3l1-1M11.3 4.7l1-1" />
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -124,11 +182,23 @@
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-head">
           <div class="side-tabs">
-            <button class="side-tab" data-panel="files" id="panelFiles">文件</button>
+            <button class="side-tab active" data-panel="files" id="panelFiles">文件</button>
             <button class="side-tab" data-panel="outline" id="panelOutline">大纲</button>
           </div>
-          <button class="side-add" id="newEntry" title="新建">+</button>
+          <button class="side-add" id="newEntry" title="新建">
+            <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path d="M8 3.2v9.6M3.2 8h9.6" />
+            </svg>
+          </button>
           <span class="side-name" id="workspaceName"></span>
+        </div>
+        <div class="tree-filter-wrap hidden" id="treeFilterWrap">
+          <svg class="tree-filter-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <circle cx="7" cy="7" r="4" />
+            <path d="m10.2 10.2 3 3" />
+          </svg>
+          <input class="tree-filter" id="treeFilter" type="text" placeholder="筛选文件…" autocomplete="off" spellcheck="false" />
+          <button type="button" class="tree-filter-clear hidden" id="treeFilterClear" title="清除筛选" aria-label="清除筛选">×</button>
         </div>
         <div class="tree" id="tree"></div>
         <div class="outline hidden" id="outline"></div>
@@ -137,16 +207,65 @@
 
       <main class="main">
         <div class="tabs" id="tabs">
-          <button class="sidebar-toggle hidden" id="sidebarToggle" title="显示侧栏" aria-label="显示侧栏">☰</button>
+          <button class="sidebar-toggle hidden" id="sidebarToggle" title="显示侧栏" aria-label="显示侧栏">
+            <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2.2" />
+              <path d="M5.8 2.6v10.8" />
+            </svg>
+          </button>
         </div>
         <div class="panes">
           <div class="editor-pane">
+            <!-- Floating Find & Replace bar -->
+            <div class="find-bar hidden" id="findBar" role="region" aria-label="查找与替换">
+              <div class="find-row">
+                <button type="button" class="find-icon-btn" id="findToggleReplace" title="展开/收起替换" aria-label="展开/收起替换">
+                  <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="m6 4 4 4-4 4" />
+                  </svg>
+                </button>
+                <input class="find-input" id="findInput" type="text" placeholder="查找…" autocomplete="off" spellcheck="false" />
+                <div class="find-opts">
+                  <button type="button" class="find-opt" id="findCase" title="区分大小写" aria-pressed="false">Aa</button>
+                  <button type="button" class="find-opt" id="findWord" title="全词匹配" aria-pressed="false">ab</button>
+                  <button type="button" class="find-opt" id="findRegex" title="正则表达式" aria-pressed="false">.*</button>
+                </div>
+                <span class="find-count" id="findCount">0/0</span>
+                <button type="button" class="find-icon-btn" id="findPrev" title="上一个" aria-label="上一个">
+                  <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4" /></svg>
+                </button>
+                <button type="button" class="find-icon-btn" id="findNext" title="下一个" aria-label="下一个">
+                  <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+                </button>
+                <button type="button" class="find-icon-btn" id="findClose" title="关闭" aria-label="关闭">
+                  <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 4.2 11.8 11.8M11.8 4.2 4.2 11.8" /></svg>
+                </button>
+              </div>
+              <div class="find-replace-row hidden" id="findReplaceRow">
+                <input class="find-input" id="replaceInput" type="text" placeholder="替换为…" autocomplete="off" spellcheck="false" />
+                <button type="button" class="btn find-action" id="replaceOne">替换</button>
+                <button type="button" class="btn find-action" id="replaceAll">全部替换</button>
+              </div>
+            </div>
+
             <div class="editor-host" id="editorHost"></div>
             <div class="empty-state" id="emptyState">
               <div class="empty-card">
-                <svg class="empty-mark" aria-hidden="true" focusable="false"><use href="#inklet-mark" /></svg>
+                <div class="empty-mark-wrap">
+                  <svg class="empty-mark" aria-hidden="true" focusable="false"><use href="#inklet-mark" /></svg>
+                </div>
                 <div class="empty-actions">
                   <button class="btn primary" id="emptyOpen">选择文件夹</button>
+                  <button class="btn" id="emptyGuide">使用指南</button>
+                </div>
+                <div class="recent-wrap hidden" id="recentWrap">
+                  <p class="recent-title" id="recentTitle">最近打开</p>
+                  <div class="recent-list" id="recentList"></div>
+                </div>
+                <div class="empty-shortcuts" aria-hidden="true">
+                  <span><kbd id="kbdOpen">⌘O</kbd> <em id="emptyHintOpen">打开文件夹</em></span>
+                  <span><kbd id="kbdQuickOpen">⌘P</kbd> <em id="emptyHintQuickOpen">快速打开</em></span>
+                  <span><kbd id="kbdSettings">⌘,</kbd> <em id="emptyHintSettings">偏好设置</em></span>
                 </div>
               </div>
             </div>
@@ -156,7 +275,6 @@
                 <h1 id="unsupportedTitle">无法预览此文件</h1>
               </div>
             </div>
-            <!-- Images and PDFs open side by side with the text editor. -->
             <div class="media-state hidden" id="mediaState">
               <img class="media-image hidden" id="mediaImage" alt="" />
               <iframe class="media-pdf hidden" id="mediaPdf" title="PDF 预览"></iframe>
@@ -168,7 +286,6 @@
           </div>
         </div>
 
-        <!-- The built-in terminal lives at the bottom of the editor column. -->
         <div class="terminal-resize hidden" id="terminalResizer" title="拖动调整终端高度"></div>
         <section class="terminal-panel hidden" id="terminalPanel" aria-label="终端">
           <header class="terminal-head">
@@ -195,7 +312,7 @@
       </main>
     </div>
 
-    <!-- Shown while a folder or file is being dragged over the window. -->
+    <!-- Drop overlay -->
     <div class="drop-hint hidden" id="dropHint">
       <div class="drop-card">
         <span class="drop-mark" aria-hidden="true">↓</span>
@@ -205,8 +322,92 @@
     </div>
 
     <div class="toast hidden" id="toast"></div>
-
     <div class="context-menu hidden" id="contextMenu"></div>
+
+    <!-- Word count & statistics popover -->
+    <div class="stats-popover hidden" id="statsPopover" role="dialog" aria-label="字数统计">
+      <div class="stats-title" id="statsTitle">字数统计</div>
+      <dl class="stats-grid" id="statsGrid"></dl>
+    </div>
+
+    <!-- Quick Open Spotlight Palette (⌘P) -->
+    <div class="modal-backdrop hidden" id="quickOpenPanel">
+      <div class="modal quick-open" role="dialog" aria-modal="true" aria-label="快速打开">
+        <div class="qo-input-wrap">
+          <svg class="ui-icon qo-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7.1" cy="7.1" r="4.3" />
+            <path d="m10.4 10.4 3.2 3.2" />
+          </svg>
+          <input class="qo-input" id="quickOpenInput" type="text" placeholder="输入文件名，或以 # 开头跳转标题…" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="qo-list" id="quickOpenList"></div>
+        <div class="qo-footer">
+          <span id="quickOpenHint">↑↓ 选择 · ↵ 打开 · Esc 关闭</span>
+          <span id="quickOpenHintMode">输入 # 筛选当前文档标题</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Global Full-Text Search Palette (⌘⇧F) -->
+    <div class="modal-backdrop hidden" id="globalSearchPanel">
+      <div class="modal quick-open global-search" role="dialog" aria-modal="true" aria-label="全局搜索">
+        <div class="qo-input-wrap">
+          <svg class="ui-icon qo-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7.1" cy="7.1" r="4.3" />
+            <path d="m10.4 10.4 3.2 3.2" />
+          </svg>
+          <input class="qo-input" id="globalSearchInput" type="text" placeholder="搜索工作区所有文本内容…" autocomplete="off" spellcheck="false" />
+          <button type="button" class="find-opt" id="globalSearchCase" title="区分大小写" aria-pressed="false">Aa</button>
+          <span class="find-count" id="globalSearchCount">0</span>
+        </div>
+        <div class="qo-list" id="globalSearchList"></div>
+        <div class="qo-footer">
+          <span id="globalSearchHint">↑↓ 选择 · ↵ 打开并定位 · Esc 关闭</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export Options Dialog (⌘⇧E) -->
+    <div class="modal-backdrop hidden" id="exportPanel">
+      <div class="modal export-modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+        <p class="modal-title" id="exportTitle">导出文档</p>
+        <div class="setting">
+          <span class="setting-name" id="exportFormatLabel">导出格式</span>
+          <div class="seg" id="exportFormatSeg">
+            <button type="button" data-fmt="pdf" class="active">PDF</button>
+            <button type="button" data-fmt="html">HTML</button>
+            <button type="button" data-fmt="tex">LaTeX</button>
+            <button type="button" data-fmt="docx">Word</button>
+          </div>
+        </div>
+        <div class="setting export-opt-layout" id="exportStyleRow">
+          <span class="setting-name" id="exportStyleLabel">排版风格</span>
+          <div class="seg" id="exportStyleSeg">
+            <button type="button" data-style="print" class="active" id="exportStylePrintBtn">学术打印</button>
+            <button type="button" data-style="theme" id="exportStyleThemeBtn">跟随当前主题</button>
+          </div>
+        </div>
+        <div class="setting export-opt-layout" id="exportPaperRow">
+          <span class="setting-name" id="exportPaperLabel">纸张规格</span>
+          <div class="seg" id="exportPaperSeg">
+            <button type="button" data-paper="A4" class="active">A4</button>
+            <button type="button" data-paper="Letter">Letter</button>
+          </div>
+        </div>
+        <div class="setting export-opt-layout" id="exportTocRow">
+          <span class="setting-name" id="exportTocLabel">自动生成目录</span>
+          <button type="button" class="switch" id="exportTocToggle" role="switch" aria-checked="false"></button>
+        </div>
+        <div class="setting export-opt-pdf" id="exportPageNumRow">
+          <span class="setting-name" id="exportPageNumLabel">显示页码</span>
+          <button type="button" class="switch" id="exportPageNumToggle" role="switch" aria-checked="false"></button>
+        </div>
+        <div class="modal-actions" style="margin-top: 12px;">
+          <button class="btn primary" id="exportConfirm">导出…</button>
+          <button class="btn" id="exportCancel">取消</button>
+        </div>
+      </div>
+    </div>
 
     <div class="modal-backdrop hidden" id="renamePanel">
       <div class="modal settings" role="dialog" aria-modal="true">
@@ -287,9 +488,27 @@
         <p class="modal-title" id="settingsTitle">设置</p>
         <div class="settings-layout">
           <nav class="settings-nav">
-            <button data-cat="editor" class="active" id="catEditor">编辑器</button>
-            <button data-cat="look" id="catLook">外观</button>
-            <button data-cat="keys" id="catKeys">快捷键</button>
+            <button data-cat="editor" class="active" id="catEditor">
+              <svg class="ui-icon nav-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 13h2.2l6.9-6.9-2.2-2.2L3 10.8V13Z" />
+                <path d="M8.8 5 11 7.2" />
+              </svg>
+              <span id="catEditorLabel">编辑器</span>
+            </button>
+            <button data-cat="look" id="catLook">
+              <svg class="ui-icon nav-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="5.5" />
+                <path d="M8 2.5a5.5 5.5 0 0 1 0 11Z" fill="currentColor" stroke="none" />
+              </svg>
+              <span id="catLookLabel">外观</span>
+            </button>
+            <button data-cat="keys" id="catKeys">
+              <svg class="ui-icon nav-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="1.8" y="3.8" width="12.4" height="8.4" rx="1.8" />
+                <path d="M4.4 6.6h1M7.5 6.6h1M10.6 6.6h1M5.2 9.4h5.6" />
+              </svg>
+              <span id="catKeysLabel">快捷键</span>
+            </button>
           </nav>
           <div class="settings-body">
             <section data-cat="editor">
@@ -325,6 +544,22 @@
                   <button id="pageMarginUp" aria-label="增大页边距">+</button>
                 </div>
               </div>
+              <div class="setting">
+                <span class="setting-name" id="settingFocusMode">专注模式</span>
+                <button type="button" class="switch" id="toggleFocusMode" role="switch" aria-checked="false"></button>
+              </div>
+              <div class="setting">
+                <span class="setting-name" id="settingTypewriterMode">打字机模式</span>
+                <button type="button" class="switch" id="toggleTypewriterMode" role="switch" aria-checked="false"></button>
+              </div>
+              <div class="setting">
+                <span class="setting-name" id="settingAutoSave">自动保存</span>
+                <button type="button" class="switch" id="toggleAutoSave" role="switch" aria-checked="false"></button>
+              </div>
+              <div class="setting">
+                <span class="setting-name" id="settingImageDir">图片保存目录</span>
+                <input class="text-input compact" id="imageDirInput" type="text" value="assets" autocomplete="off" spellcheck="false" />
+              </div>
             </section>
             <section data-cat="look" class="hidden">
               <div class="setting stack">
@@ -333,10 +568,22 @@
                   <button data-theme="light" id="themeLight">浅色</button>
                   <button data-theme="sepia" id="themeSepia">暖纸</button>
                   <button data-theme="slate" id="themeSlate">蓝灰</button>
-                  <button data-theme="dark" id="themeDark">深色</button>
                   <button data-theme="ink" id="themeInk">水墨</button>
                   <button data-theme="mono" id="themeMono">等宽</button>
+                  <button data-theme="sage" id="themeSage">青苔</button>
+                  <button data-theme="dark" id="themeDark">深色</button>
+                  <button data-theme="dusk" id="themeDusk">暮蓝</button>
                 </div>
+              </div>
+              <div class="setting stack" id="customThemesWrap">
+                <div class="custom-themes-head">
+                  <span class="setting-name" id="settingCustomThemes">自定义 CSS 主题</span>
+                  <div class="custom-themes-actions">
+                    <button type="button" class="btn small" id="refreshThemesBtn">刷新</button>
+                    <button type="button" class="btn small" id="openThemesDirBtn">打开主题目录</button>
+                  </div>
+                </div>
+                <div class="custom-theme-list" id="customThemeList"></div>
               </div>
               <div class="setting">
                 <span class="setting-name" id="settingFont">界面字号</span>
@@ -376,8 +623,10 @@
 
     <footer class="statusbar">
       <span class="status" id="status"></span>
-      <span class="mode" id="modeLabel"></span>
+      <button type="button" class="status-pill mode" id="modeLabel" title="切换视图模式"></button>
       <span class="save-state" id="saveState"></span>
+      <span class="mode-badges" id="writingModeBadges"></span>
+      <button type="button" class="status-pill word-count hidden" id="wordCountBtn" title="字数统计"></button>
       <span class="diagnostics" id="diagnostics"></span>
     </footer>
 

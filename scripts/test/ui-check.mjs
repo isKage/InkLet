@@ -913,9 +913,9 @@ try {
   );
 
   // --- the built-in guide is read-only
-  await send('Page.navigate', { url: `${baseUrl}/?case=guide#demo` });
-  await sleep(5000);
-  await evaluate(`document.querySelector('#guideButton')?.click()`);
+  await send('Page.navigate', { url: `${baseUrl}/?case=guide` });
+  await sleep(3000);
+  await evaluate(`document.querySelector('#emptyGuide')?.click()`);
   await sleep(1200);
   const guideTab = await evaluate(`({
     tabs: [...document.querySelectorAll('.tab')].map((el) => el.textContent),
@@ -1548,6 +1548,88 @@ try {
     JSON.stringify({ statusPath, treeNames: treeAfterCreate.slice(0, 6) })
   );
   await shoot('24-new-file-at-root');
+
+  // --- v0.2.0 feature regression checks -----------------------------------
+  // Source mode (⌘3)
+  await key('3', 'Digit3', 51, 4);
+  await sleep(400);
+  check(
+    '⌘3 switches to full source mode',
+    (await evaluate(`document.querySelector('.cm-editor')?.classList.contains('ink-source-mode')`)) === true &&
+      (await evaluate(`document.querySelector('#modeSourceBtn')?.classList.contains('active')`)) === true
+  );
+  await key('1', 'Digit1', 49, 4);
+  await sleep(300);
+
+  // Focus & Typewriter modes (F8 / F9)
+  await key('F8', 'F8', 119, 0);
+  await key('F9', 'F9', 120, 0);
+  await sleep(300);
+  check(
+    'F8 and F9 toggle focus and typewriter modes',
+    (await evaluate(`document.querySelector('.cm-editor')?.classList.contains('ink-focus-mode')`)) === true &&
+      (await evaluate(`document.querySelector('.cm-editor')?.classList.contains('ink-typewriter-mode')`)) === true
+  );
+  await key('F8', 'F8', 119, 0);
+  await key('F9', 'F9', 120, 0);
+
+  // Find bar (⌘F)
+  await key('f', 'KeyF', 70, 4);
+  await sleep(300);
+  check(
+    '⌘F opens the floating find bar',
+    (await evaluate(`!document.querySelector('#findBar')?.classList.contains('hidden')`)) === true
+  );
+  await key('Escape', 'Escape', 27, 0);
+
+  // Quick Open (⌘P)
+  await key('p', 'KeyP', 80, 4);
+  await sleep(300);
+  check(
+    '⌘P opens Quick Open palette',
+    (await evaluate(`!document.querySelector('#quickOpenPanel')?.classList.contains('hidden')`)) === true
+  );
+  await key('Escape', 'Escape', 27, 0);
+
+  // Global search (⌘⇧F)
+  await key('f', 'KeyF', 70, 5);
+  await sleep(300);
+  check(
+    '⌘⇧F opens Global Search modal',
+    (await evaluate(`!document.querySelector('#globalSearchPanel')?.classList.contains('hidden')`)) === true
+  );
+  await key('Escape', 'Escape', 27, 0);
+
+  // New themes: sage & dusk
+  await evaluate(`document.querySelector('#settingsBtn')?.click()`);
+  await sleep(250);
+  await evaluate(`document.querySelector('#catLook')?.click()`);
+  await sleep(200);
+  await evaluate(`document.querySelector('#themeSage')?.click()`);
+  await sleep(200);
+  const sagePaper = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--ink-paper').trim()`);
+  await evaluate(`document.querySelector('#themeDusk')?.click()`);
+  await sleep(200);
+  const duskPaper = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--ink-paper').trim()`);
+  check('sage and dusk themes apply their paper colours', sagePaper === '#f4f7f4' && duskPaper === '#1a1f2b', `${sagePaper} / ${duskPaper}`);
+  await evaluate(`document.querySelector('#themeLight')?.click()`);
+  await evaluate(`document.querySelector('#settingsClose')?.click()`);
+
+  // File tree filter & word count popover
+  await evaluate(`const f = document.querySelector('#treeFilter'); f.value = 'elliptic'; f.dispatchEvent(new Event('input'));`);
+  await sleep(250);
+  check(
+    'file tree filter narrows visible files',
+    (await evaluate(`document.querySelectorAll('.tree-file').length`)) === 1
+  );
+  await evaluate(`document.querySelector('#treeFilterClear')?.click()`);
+  await evaluate(`document.querySelector('#wordCountBtn')?.click()`);
+  await sleep(250);
+  check(
+    'word count button opens stats popover',
+    (await evaluate(`!document.querySelector('#statsPopover')?.classList.contains('hidden')`)) === true
+  );
+  await key('Escape', 'Escape', 27, 0);
 } finally {
   const failed = checks.filter((entry) => !entry.ok);
   socket.close();

@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import {
   buildTable,
+  clearInlineFormatting,
+  clearLineHeading,
+  insertImage,
+  insertLink,
+  insertMathBlock,
   insertText,
   toggleLinePrefix,
   wrapInFence,
@@ -113,5 +118,45 @@ describe('table insertion', () => {
   it('clamps silly sizes instead of emitting a broken table', () => {
     expect(buildTable(0, 0).trimEnd().split('\n')).toHaveLength(2);
     expect(buildTable(99, 99).trimEnd().split('\n')).toHaveLength(31);
+  });
+});
+
+describe('extended Typora formatting helpers', () => {
+  it('toggles wrapping markers off when already surrounded', () => {
+    const before = state('**重点**', 2, 4);
+    const after = before.update(wrapSelection(before, '**')).state;
+    expect(after.doc.toString()).toBe('重点');
+    expect(after.selection.main.anchor).toBe(0);
+    expect(after.selection.main.head).toBe(2);
+  });
+
+  it('clears a heading prefix back to a plain paragraph', () => {
+    const before = state('### 标题', 5);
+    const after = before.update(clearLineHeading(before)).state;
+    expect(after.doc.toString()).toBe('标题');
+    expect(after.selection.main.anchor).toBe(1);
+  });
+
+  it('inserts hyperlink and image templates around selections', () => {
+    const linkState = state('文档', 0, 2);
+    const afterLink = linkState.update(insertLink(linkState)).state;
+    expect(afterLink.doc.toString()).toBe('[文档](url)');
+    expect(afterLink.doc.sliceString(afterLink.selection.main.from, afterLink.selection.main.to)).toBe('url');
+
+    const imgState = state('示意图', 0, 3);
+    const afterImg = imgState.update(insertImage(imgState)).state;
+    expect(afterImg.doc.toString()).toBe('![示意图](path)');
+    expect(afterImg.doc.sliceString(afterImg.selection.main.from, afterImg.selection.main.to)).toBe('path');
+  });
+
+  it('inserts a display math block around the selection', () => {
+    const before = state('x = 1', 0, 5);
+    const after = before.update(insertMathBlock(before)).state;
+    expect(after.doc.toString()).toBe('$$\nx = 1\n$$');
+  });
+
+  it('strips inline formatting markers from the selection', () => {
+    const before = state('**bold** *em* ~~del~~ ++u++ `code`', 0, 34);
+    expect(applied(before, clearInlineFormatting(before))).toBe('bold em del u code');
   });
 });

@@ -139,11 +139,22 @@ export class DisplayMathWidget extends MathWidget {
  * A pre-rendered block of HTML (tables today). Built with the same renderer the
  * export uses, so the two cannot drift.
  */
+export interface CodeBlockMeta {
+  readonly language: string;
+  readonly code: string;
+}
+
+const COPY_ICON_SVG =
+  '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="5.2" y="5.2" width="8.3" height="8.3" rx="1.6"/><path d="M10.8 5.2V3.9a1.4 1.4 0 0 0-1.4-1.4H3.9a1.4 1.4 0 0 0-1.4 1.4v5.5a1.4 1.4 0 0 0 1.4 1.4h1.3"/></svg>';
+const CHECK_ICON_SVG =
+  '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.2 8.4 6.5 11.7 12.8 4.6"/></svg>';
+
 export class HtmlBlockWidget extends WidgetType {
   constructor(
     private readonly html: string,
     private readonly className: string,
-    private readonly range: { from: number; to: number }
+    private readonly range: { from: number; to: number },
+    private readonly codeMeta?: CodeBlockMeta
   ) {
     super();
   }
@@ -153,7 +164,9 @@ export class HtmlBlockWidget extends WidgetType {
       other.html === this.html &&
       other.className === this.className &&
       other.range.from === this.range.from &&
-      other.range.to === this.range.to
+      other.range.to === this.range.to &&
+      other.codeMeta?.language === this.codeMeta?.language &&
+      other.codeMeta?.code === this.codeMeta?.code
     );
   }
 
@@ -165,6 +178,47 @@ export class HtmlBlockWidget extends WidgetType {
     const host = document.createElement('div');
     host.className = this.className;
     host.innerHTML = this.html;
+
+    if (this.codeMeta) {
+      const meta = this.codeMeta;
+      const tools = document.createElement('div');
+      tools.className = 'ink-code-tools';
+
+      if (meta.language) {
+        const badge = document.createElement('span');
+        badge.className = 'ink-code-lang';
+        badge.textContent = meta.language;
+        tools.append(badge);
+      }
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'ink-code-copy';
+      copyBtn.title = 'Copy code';
+      copyBtn.setAttribute('aria-label', 'Copy code');
+      copyBtn.innerHTML = COPY_ICON_SVG;
+
+      let resetTimer: number | undefined;
+      const stop = (event: Event): void => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      copyBtn.addEventListener('mousedown', stop);
+      copyBtn.addEventListener('click', (event) => {
+        stop(event);
+        void navigator.clipboard?.writeText(meta.code).catch(() => undefined);
+        copyBtn.classList.add('copied');
+        copyBtn.innerHTML = CHECK_ICON_SVG;
+        window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(() => {
+          copyBtn.classList.remove('copied');
+          copyBtn.innerHTML = COPY_ICON_SVG;
+        }, 1600);
+      });
+      tools.append(copyBtn);
+      host.append(tools);
+    }
+
     attachCaret(view, host, this.range.from, this.range.to);
     return host;
   }
@@ -208,27 +262,49 @@ export class ListMarkWidget extends WidgetType {
   }
 }
 
-/** GFM task-list checkbox, rendered read-only (clicking the line reveals source). */
+/** GFM task-list checkbox, clickable to toggle `[ ]` / `[x]` directly in source. */
 export class TaskMarkerWidget extends WidgetType {
   constructor(
     private readonly checked: boolean,
     /** Width of the marker box, as the hanging indent computed it. */
-    private readonly box = '1.3em'
+    private readonly box = '1.3em',
+    private readonly range?: { readonly from: number; readonly to: number }
   ) {
     super();
   }
 
   override eq(other: TaskMarkerWidget): boolean {
-    return other.checked === this.checked && other.box === this.box;
+    return (
+      other.checked === this.checked &&
+      other.box === this.box &&
+      other.range?.from === this.range?.from &&
+      other.range?.to === this.range?.to
+    );
   }
 
-  override toDOM(): HTMLElement {
+  override ignoreEvent(): boolean {
+    return true;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
     const span = document.createElement('span');
     span.className = 'ink-task';
     span.textContent = this.checked ? '☑' : '☐';
     span.dataset['checked'] = String(this.checked);
     span.style.width = this.box;
-    span.setAttribute('aria-hidden', 'true');
+    span.setAttribute('role', 'checkbox');
+    span.setAttribute('aria-checked', String(this.checked));
+    if (this.range) {
+      const { from, to } = this.range;
+      span.addEventListener('mousedown', (event) => {
+        if (view.state.readOnly) return;
+        event.preventDefault();
+        event.stopPropagation();
+        view.dispatch({
+          changes: { from, to, insert: this.checked ? '[ ]' : '[x]' },
+        });
+      });
+    }
     return span;
   }
 }
@@ -377,5 +453,275 @@ export class EmptyWidget extends WidgetType {
 
   override ignoreEvent(): boolean {
     return true;
+  }
+}
+
+/** Compact live SVG preview shown next to an inline formula while editing. */
+export class InlineMathPreviewWidget extends WidgetType {
+  constructor(
+    private readonly tex: string,
+    private readonly renderMath: MathRender,
+    private readonly generation = mathGeneration()
+  ) {
+    super();
+  }
+
+  override eq(other: InlineMathPreviewWidget): boolean {
+    return other.tex === this.tex && other.generation === this.generation;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+
+  override toDOM(): HTMLElement {
+    const chip = document.createElement('span');
+    chip.className = 'ink-inline-math-preview';
+    const out = this.renderMath(this.tex, { display: false });
+    if (out.error) {
+      chip.classList.add('error');
+      chip.textContent = '⚠';
+      chip.title = out.error;
+    } else {
+      chip.innerHTML = out.html;
+    }
+    return chip;
+  }
+}
+
+/** Collapsible card rendering YAML front matter properties. */
+export class FrontMatterWidget extends WidgetType {
+  constructor(
+    private readonly meta: Readonly<Record<string, string | readonly string[]>>,
+    private readonly macroCount: number,
+    private readonly range: { readonly from: number; readonly to: number }
+  ) {
+    super();
+  }
+
+  override eq(other: FrontMatterWidget): boolean {
+    return (
+      other.range.from === this.range.from &&
+      other.range.to === this.range.to &&
+      other.macroCount === this.macroCount &&
+      JSON.stringify(other.meta) === JSON.stringify(this.meta)
+    );
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const card = document.createElement('div');
+    card.className = 'ink-frontmatter-card';
+
+    const title = typeof this.meta['title'] === 'string' ? this.meta['title'] : '';
+    const head = document.createElement('div');
+    head.className = 'ink-fm-head';
+    head.textContent = title || 'YAML Front Matter';
+    card.append(head);
+
+    const rows = Object.entries(this.meta).filter(([key]) => key !== 'title');
+    if (rows.length > 0 || this.macroCount > 0) {
+      const grid = document.createElement('dl');
+      grid.className = 'ink-fm-grid';
+      for (const [key, value] of rows) {
+        const dt = document.createElement('dt');
+        dt.textContent = key;
+        const dd = document.createElement('dd');
+        if (Array.isArray(value)) {
+          for (const tag of value) {
+            const chip = document.createElement('span');
+            chip.className = 'ink-fm-tag';
+            chip.textContent = tag;
+            dd.append(chip);
+          }
+        } else {
+          dd.textContent = String(value);
+        }
+        grid.append(dt, dd);
+      }
+      if (this.macroCount > 0) {
+        const dt = document.createElement('dt');
+        dt.textContent = 'macros';
+        const dd = document.createElement('dd');
+        const chip = document.createElement('span');
+        chip.className = 'ink-fm-tag';
+        chip.textContent = `${this.macroCount} macros`;
+        dd.append(chip);
+        grid.append(dt, dd);
+      }
+      card.append(grid);
+    }
+
+    attachCaret(view, card, this.range.from, this.range.to);
+    return card;
+  }
+}
+
+const CALLOUT_ICONS: Readonly<Record<string, string>> = {
+  note: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.8M8 4.8h.01"/></svg>',
+  tip: '<svg viewBox="0 0 16 16"><path d="M8 2.2a3.8 3.8 0 0 0-2.1 7v1.6h4.2V9.2a3.8 3.8 0 0 0-2.1-7ZM6.5 13.4h3"/></svg>',
+  important: '<svg viewBox="0 0 16 16"><path d="M8 2.2 13.8 12.6H2.2Z"/><path d="M8 6.4v3M8 10.9h.01"/></svg>',
+  warning: '<svg viewBox="0 0 16 16"><path d="M8 2.2 13.8 12.6H2.2Z"/><path d="M8 6.4v3M8 10.9h.01"/></svg>',
+  caution: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="m5.6 5.6 4.8 4.8M10.4 5.6l-4.8 4.8"/></svg>',
+  theorem: '<svg viewBox="0 0 16 16"><path d="M3 3h10v10H3z"/><path d="M6 6h4M6 9h2.5"/></svg>',
+  lemma: '<svg viewBox="0 0 16 16"><path d="M3 3h10v10H3z"/><path d="M6 6h4M6 9h2.5"/></svg>',
+  proof: '<svg viewBox="0 0 16 16"><path d="M3 8.5 6.4 11.8 13 4.5"/></svg>',
+  definition: '<svg viewBox="0 0 16 16"><path d="M4 3h8v10H4z"/><path d="M6.5 6h3M6.5 8.5h3"/></svg>',
+  example: '<svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h7M3 12h8.5"/></svg>',
+};
+
+/** Styled header badge for `[!NOTE]` / `[!THEOREM]` / `[!PROOF]` callout blocks. */
+export class CalloutHeaderWidget extends WidgetType {
+  constructor(
+    private readonly kind: string,
+    private readonly title: string
+  ) {
+    super();
+  }
+
+  override eq(other: CalloutHeaderWidget): boolean {
+    return other.kind === this.kind && other.title === this.title;
+  }
+
+  override toDOM(): HTMLElement {
+    const span = document.createElement('span');
+    span.className = `ink-callout-header ink-callout-header-${this.kind}`;
+    span.innerHTML = CALLOUT_ICONS[this.kind] ?? CALLOUT_ICONS['note']!;
+    const text = document.createElement('span');
+    text.textContent = this.title;
+    span.append(text);
+    return span;
+  }
+}
+
+/** Clickable footnote reference superscript badge. */
+export class FootnoteRefWidget extends WidgetType {
+  constructor(
+    private readonly index: number,
+    private readonly text: string,
+    private readonly targetFrom: number
+  ) {
+    super();
+  }
+
+  override eq(other: FootnoteRefWidget): boolean {
+    return other.index === this.index && other.text === this.text && other.targetFrom === this.targetFrom;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const sup = document.createElement('sup');
+    sup.className = 'ink-footnote-ref';
+    sup.textContent = String(this.index);
+    sup.title = this.text;
+    sup.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      view.dispatch({
+        selection: { anchor: this.targetFrom },
+        effects: EditorView.scrollIntoView(this.targetFrom, { y: 'center' }),
+      });
+      view.focus();
+    });
+    return sup;
+  }
+}
+
+/** Clickable equation cross-reference badge for `\eqref{id}`. */
+export class EqRefWidget extends WidgetType {
+  constructor(
+    private readonly number: string,
+    private readonly targetFrom: number
+  ) {
+    super();
+  }
+
+  override eq(other: EqRefWidget): boolean {
+    return other.number === this.number && other.targetFrom === this.targetFrom;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const span = document.createElement('span');
+    span.className = 'ink-eqref';
+    span.textContent = `(${this.number})`;
+    span.title = '跳转到公式';
+    span.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      view.dispatch({
+        selection: { anchor: this.targetFrom },
+        effects: EditorView.scrollIntoView(this.targetFrom, { y: 'center' }),
+      });
+      view.focus();
+    });
+    return span;
+  }
+}
+
+/** Rendered Mermaid diagram block with subtle label and copy-source button. */
+export class MermaidWidget extends WidgetType {
+  constructor(
+    private readonly svg: string,
+    private readonly source: string,
+    private readonly range: { readonly from: number; readonly to: number }
+  ) {
+    super();
+  }
+
+  override eq(other: MermaidWidget): boolean {
+    return other.svg === this.svg && other.source === this.source && other.range.from === this.range.from;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const host = document.createElement('div');
+    host.className = 'ink-mermaid-block';
+    const card = document.createElement('div');
+    card.className = 'ink-mermaid-card';
+    card.innerHTML = this.svg;
+
+    const tools = document.createElement('div');
+    tools.className = 'ink-code-tools';
+    const badge = document.createElement('span');
+    badge.className = 'ink-code-lang';
+    badge.textContent = 'mermaid';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'ink-code-copy';
+    copyBtn.title = 'Copy Mermaid source';
+    copyBtn.innerHTML = COPY_ICON_SVG;
+    const stop = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    copyBtn.addEventListener('mousedown', stop);
+    copyBtn.addEventListener('click', (e) => {
+      stop(e);
+      void navigator.clipboard?.writeText(this.source).catch(() => undefined);
+      copyBtn.classList.add('copied');
+      copyBtn.innerHTML = CHECK_ICON_SVG;
+      window.setTimeout(() => {
+        copyBtn.classList.remove('copied');
+        copyBtn.innerHTML = COPY_ICON_SVG;
+      }, 1400);
+    });
+    tools.append(badge, copyBtn);
+    card.append(tools);
+    host.append(card);
+    attachCaret(view, card, this.range.from, this.range.to);
+    return host;
   }
 }

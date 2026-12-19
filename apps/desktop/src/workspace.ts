@@ -215,6 +215,99 @@ export async function writeFile(
   return invoke<WriteResult>('write_file', { root, rel, content, expectedHash });
 }
 
+export interface SearchHit {
+  readonly rel: string;
+  readonly line: number;
+  readonly column: number;
+  readonly preview: string;
+}
+
+export interface CustomTheme {
+  readonly id: string;
+  readonly name: string;
+  readonly css: string;
+}
+
+export async function saveImageData(
+  root: string,
+  relDir: string,
+  filename: string,
+  dataBase64: string
+): Promise<string> {
+  if (demo) {
+    const cleanDir = relDir.replace(/^\/+|\/+$/g, '');
+    const rel = cleanDir ? `${cleanDir}/${filename}` : filename;
+    MOCK_ENTRIES.push({ path: rel, name: filename, isDir: false });
+    return rel;
+  }
+  if (!isTauri) throw new Error(NO_FS);
+  return invoke<string>('save_image_data', { root, relDir, filename, dataBase64 });
+}
+
+export async function searchWorkspace(
+  root: string,
+  query: string,
+  caseSensitive: boolean
+): Promise<SearchHit[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  if (demo) {
+    const needle = caseSensitive ? trimmed : trimmed.toLowerCase();
+    const hits: SearchHit[] = [];
+    for (const [rel, content] of Object.entries(MOCK_FILES)) {
+      if (!/\.(md|markdown|mdown|txt)$/i.test(rel)) continue;
+      const lines = content.split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i] ?? '';
+        const haystack = caseSensitive ? line : line.toLowerCase();
+        const idx = haystack.indexOf(needle);
+        if (idx >= 0) {
+          hits.push({ rel, line: i + 1, column: idx + 1, preview: line.trim().slice(0, 160) });
+          if (hits.length >= 100) return hits;
+        }
+      }
+    }
+    return hits;
+  }
+  if (!isTauri) throw new Error(NO_FS);
+  return invoke<SearchHit[]>('search_workspace', { root, query: trimmed, caseSensitive });
+}
+
+export async function watchWorkspace(root: string): Promise<void> {
+  if (demo || !isTauri) return;
+  await invoke('watch_workspace', { root });
+}
+
+export async function unwatchWorkspace(): Promise<void> {
+  if (demo || !isTauri) return;
+  await invoke('unwatch_workspace');
+}
+
+export async function revealInFileManager(root: string, rel: string): Promise<void> {
+  if (demo || !isTauri) return;
+  await invoke('reveal_in_file_manager', { root, rel });
+}
+
+export async function listCustomThemes(): Promise<CustomTheme[]> {
+  if (demo || !isTauri) return [];
+  return invoke<CustomTheme[]>('list_custom_themes');
+}
+
+export async function openThemesDir(): Promise<string> {
+  if (demo || !isTauri) throw new Error(NO_FS);
+  return invoke<string>('open_themes_dir');
+}
+
+export async function exportTextFile(content: string, path: string): Promise<string> {
+  if (!isTauri) throw new Error(NO_FS);
+  return invoke<string>('export_text_file', { content, path });
+}
+
+export async function exportDocx(markdown: string, path: string, cwd?: string): Promise<string> {
+  if (!isTauri) throw new Error(NO_FS);
+  return invoke<string>('export_docx', { markdown, path, cwd: cwd ?? null });
+}
+
 /** Stand-in image for the demo workspace so the `<img>` path is exercised. */
 function demoImage(name: string): string {
   const svg =

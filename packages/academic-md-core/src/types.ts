@@ -40,6 +40,27 @@ export interface HeadingAnchor extends SourceRange {
   readonly text: string;
 }
 
+/** A labeled display equation (`\label{...}` or `{#...}`). */
+export interface EquationAnchor extends SourceRange {
+  readonly id: string;
+  readonly number: string;
+  readonly explicitTag: boolean;
+}
+
+/** A GFM footnote definition (`[^id]: text`). */
+export interface FootnoteDef extends SourceRange {
+  readonly id: string;
+  readonly index: number;
+  readonly text: string;
+}
+
+export interface FrontMatterData {
+  readonly macros: MacroTable;
+  readonly meta: Readonly<Record<string, string | readonly string[]>>;
+  readonly bodyFrom: number;
+  readonly diagnostics: readonly Diagnostic[];
+}
+
 export interface ParseOptions {
   readonly path?: string;
   /**
@@ -62,6 +83,9 @@ export interface ParsedDocument {
   readonly macros: MacroTable;
   readonly headings: readonly HeadingAnchor[];
   readonly diagnostics: readonly Diagnostic[];
+  readonly frontMatter: FrontMatterData;
+  readonly equations: Readonly<Record<string, EquationAnchor>>;
+  readonly footnotes: Readonly<Record<string, FootnoteDef>>;
 }
 
 export interface ExportContext {

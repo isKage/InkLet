@@ -37,6 +37,25 @@ describe('block rendering', () => {
     expect(html).toContain('<tbody><tr><td>1</td><td>2</td></tr></tbody>');
   });
 
+  it('renders table column alignments from delimiter markers', () => {
+    const html = render('| Left | Center | Right | Default |\n| :--- | :---: | ---: | --- |\n| 1 | 2 | 3 | 4 |');
+    expect(html).toContain('<th style="text-align:left">Left</th>');
+    expect(html).toContain('<th style="text-align:center">Center</th>');
+    expect(html).toContain('<th style="text-align:right">Right</th>');
+    expect(html).toContain('<th>Default</th>');
+    expect(html).toContain('<td style="text-align:left">1</td>');
+    expect(html).toContain('<td style="text-align:center">2</td>');
+    expect(html).toContain('<td style="text-align:right">3</td>');
+    expect(html).toContain('<td>4</td>');
+  });
+
+  it('renders task list items with disabled checkboxes', () => {
+    const html = render('- [ ] todo\n- [x] done\n- [X] also done');
+    expect(html).toContain('<li class="task-list-item"><input type="checkbox" disabled> todo</li>');
+    expect(html).toContain('<li class="task-list-item"><input type="checkbox" disabled checked> done</li>');
+    expect(html).toContain('<li class="task-list-item"><input type="checkbox" disabled checked> also done</li>');
+  });
+
   it('escapes raw HTML from the source', () => {
     const html = render('<script>alert(1)</script>');
     expect(html).not.toContain('<script>');
@@ -177,5 +196,49 @@ describe('code highlighting', () => {
 
   it('keeps the language as a class for styling', () => {
     expect(renderHTML(doc)).toContain('class="language-python"');
+  });
+});
+
+describe('academic extensions', () => {
+  it('renders front matter header and skips raw YAML', () => {
+    const src = '---\ntitle: My Paper\nauthor: Alice\ndate: 2026-12-19\n---\n\n# Intro\n\nBody.';
+    const html = render(src);
+    expect(html).toContain('<header class="doc-front-matter">');
+    expect(html).toContain('My Paper');
+    expect(html).toContain('Alice · 2026-12-19');
+    expect(html).not.toContain('title: My Paper');
+  });
+
+  it('auto-numbers labeled display equations and resolves \\eqref', () => {
+    const src = '$$\n\\label{eq:a}\na = b\n$$\n\nSee \\eqref{eq:a}.';
+    const parsed = parseDocument(src);
+    expect(parsed.equations['eq:a']?.number).toBe('1');
+    const html = renderHTML(parsed, { renderMath: mathStub });
+    expect(html).toContain('id="eq-eq:a"');
+    expect(html).toContain('\\tag{1}');
+    expect(html).toContain('<a class="eqref" href="#eq-eq:a">(1)</a>');
+  });
+
+  it('renders callouts, footnotes, Mermaid and optional TOC', () => {
+    const src = [
+      '# One',
+      '',
+      '> [!THEOREM] Lax-Milgram',
+      '> A unique solution exists.[^1]',
+      '',
+      '```mermaid',
+      'flowchart TD',
+      '  A[In] --> B[Out]',
+      '```',
+      '',
+      '[^1]: Classic result.',
+    ].join('\n');
+    const html = render(src, { includeToc: true });
+    expect(html).toContain('class="doc-toc"');
+    expect(html).toContain('callout-theorem');
+    expect(html).toContain('Lax-Milgram');
+    expect(html).toContain('class="footnote-ref"');
+    expect(html).toContain('<section class="footnotes">');
+    expect(html).toContain('class="mermaid-block"');
   });
 });

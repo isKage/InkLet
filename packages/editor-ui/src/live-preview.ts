@@ -2,16 +2,22 @@ import { EditorState, Facet, StateField, type Extension, type Range, type Text }
 import { Decoration, EditorView } from '@codemirror/view';
 import type { DecorationSet } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { NodeNames, parseDocument, renderNodeHTML } from '@inklet/academic-md-core';
+import { NodeNames, parseDocument, renderMermaidSVG, renderNodeHTML } from '@inklet/academic-md-core';
 import type { ParsedDocument } from '@inklet/academic-md-core';
 import { EditableTableWidget, parseTable } from './table-widget.js';
 import {
+  CalloutHeaderWidget,
   DisplayMathWidget,
+  EqRefWidget,
+  FootnoteRefWidget,
+  FrontMatterWidget,
   HtmlBlockWidget,
   ImageWidget,
+  InlineMathPreviewWidget,
   InlineMathWidget,
   ListMarkWidget,
   MathPreviewWidget,
+  MermaidWidget,
   RuleWidget,
   TaskMarkerWidget,
   fallbackRenderMath,
@@ -371,11 +377,35 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
     }
   };
 
+  const resolveEqRefs = (tex: string): string =>
+    tex.replace(/\\eqref\{([^}\s]+)\}/g, (full, id: string) => {
+      const eq = parsed.equations[id];
+      return eq ? `\\text{(${eq.number})}` : full;
+    });
+
   // Ranges already replaced by a block widget; inline decorations inside them
   // would overlap and CodeMirror rejects that.
   const blockRanges: Array<{ from: number; to: number }> = [];
   const insideBlock = (pos: number): boolean =>
     blockRanges.some((range) => pos >= range.from && pos < range.to);
+
+  // YAML front matter card when caret is outside the front matter range.
+  const fmEnd = parsed.frontMatter.bodyFrom;
+  if (fmEnd > 0) {
+    const fmTrimEnd = Math.max(0, fmEnd - (parsed.src[fmEnd - 1] === '\n' ? 1 : 0));
+    if (revealSelection && ranges.some((r) => r.from <= fmTrimEnd && r.to >= 0 && (r.from > 0 || r.to > 0))) {
+      frameBlock(0, fmTrimEnd);
+    } else if (!revealSelection || ranges.every((r) => r.from > fmTrimEnd)) {
+      const macroCount = Object.keys(parsed.frontMatter.macros).length;
+      decorations.push(
+        Decoration.replace({
+          widget: new FrontMatterWidget(parsed.frontMatter.meta, macroCount, { from: 0, to: fmTrimEnd }),
+          block: true,
+        }).range(0, fmTrimEnd)
+      );
+      blockRanges.push({ from: 0, to: fmEnd });
+    }
+  }
   /** Line numbers that start with a list marker, for the hanging-indent pass. */
   const markerLines = new Set<number>();
   /** Marker width per list item, so continuation lines align with its text. */
@@ -395,16 +425,24 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
   parsed.tree.iterate({
     enter(ref) {
       const node = ref.node;
+      if (fmEnd > 0 && node.to <= fmEnd) return false;
 
       switch (ref.name) {
         case NodeNames.InlineMath: {
+          const tex = resolveEqRefs(mathSourceOf(node));
           if (isRevealed(node.from, node.to)) {
             markSource(node.from, node.to);
+            decorations.push(
+              Decoration.widget({
+                widget: new InlineMathPreviewWidget(tex, renderMath),
+                side: 1,
+              }).range(node.to)
+            );
             return false;
           }
           decorations.push(
             Decoration.replace({
-              widget: new InlineMathWidget(mathSourceOf(node), renderMath, {
+              widget: new InlineMathWidget(tex, renderMath, {
                 from: node.from,
                 to: node.to,
               }),
@@ -414,9 +452,14 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
         }
 
         case NodeNames.DisplayMath: {
-          // The number is rendered by our frame, so an explicit `\tag` must not
-          // also be typeset by MathJax (it would appear twice).
-          const maths = mathSourceOf(node);
+          let maths = resolveEqRefs(mathSourceOf(node));
+          const eq = Object.values(parsed.equations).find((entry) => entry.from === node.from);
+          if (eq) {
+            maths = maths.replace(/\\label\{[^}\s]+\}/g, '').trim();
+            if (!eq.explicitTag) {
+              maths = `${maths}\n\\tag{${eq.number}}`;
+            }
+          }
           if (!blockIsComplete(parsed, node)) {
             markSource(node.from, node.to);
             return false;
@@ -424,7 +467,6 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
           if (isBlockRevealed(node.from, node.to)) {
             markSource(node.from, node.to);
             frameBlock(node.from, node.to);
-            // Live preview under the source, inside the document (no separate pane).
             decorations.push(
               Decoration.widget({
                 widget: new MathPreviewWidget(maths, renderMath),
@@ -436,12 +478,11 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
           }
           const first = doc.lineAt(node.from);
           if (first.from !== node.from) {
-            // Not at a line start (inside a list or quote): replacing it would
-            // break the surrounding block structure, so keep the source visible.
             markSource(node.from, node.to);
             return false;
           }
           const last = doc.lineAt(node.to);
+          blockRanges.push({ from: first.from, to: last.to });
           decorations.push(
             Decoration.replace({
               widget: new DisplayMathWidget(maths, renderMath, { from: node.from, to: node.to }),
@@ -509,12 +550,18 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
             return false;
           }
           const checked = /\[[xX]\]/.test(slice(node.from, node.to));
+          const after = node.to + gapAfter(doc, node.to);
           decorations.push(
-            Decoration.replace({ widget: new TaskMarkerWidget(checked, TASK_BOX) }).range(
-              node.from,
-              node.to + gapAfter(doc, node.to)
-            )
+            Decoration.replace({
+              widget: new TaskMarkerWidget(checked, TASK_BOX, { from: node.from, to: node.to }),
+            }).range(node.from, after)
           );
+          if (checked) {
+            const lineEnd = doc.lineAt(node.to).to;
+            if (after < lineEnd) {
+              decorations.push(Decoration.mark({ class: 'ink-task-done' }).range(after, lineEnd));
+            }
+          }
           return false;
         }
 
@@ -638,12 +685,35 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
             return false;
           }
           const last = doc.lineAt(node.to);
+          const kids = [...childrenOf(node)];
+          const infoNode = kids.find((child) => child.name === 'CodeInfo');
+          const language = infoNode ? slice(infoNode.from, infoNode.to).trim() : '';
+          const code = kids
+            .filter((child) => child.name === 'CodeText')
+            .map((child) => slice(child.from, child.to))
+            .join('\n');
+          const codeMeta = ref.name === 'FencedCode' ? { language, code } : undefined;
+          if (ref.name === 'FencedCode' && language.toLowerCase() === 'mermaid') {
+            const svg = renderMermaidSVG(code);
+            if (svg) {
+              blockRanges.push({ from: first.from, to: last.to });
+              decorations.push(
+                Decoration.replace({
+                  widget: new MermaidWidget(svg, code, { from: node.from, to: node.to }),
+                  block: true,
+                }).range(first.from, last.to)
+              );
+              return false;
+            }
+          }
+          blockRanges.push({ from: first.from, to: last.to });
           decorations.push(
             Decoration.replace({
               widget: new HtmlBlockWidget(
                 renderNodeHTML(parsed, node, { renderMath, ...(highlight ? { highlight } : {}) }),
                 'ink-code-block',
-                { from: node.from, to: node.to }
+                { from: node.from, to: node.to },
+                codeMeta
               ),
               block: true,
             }).range(first.from, last.to)
@@ -716,25 +786,100 @@ function buildDecorations(state: EditorState, parsed: ParsedDocument): Decoratio
     },
   });
 
-  // Comment blocks (`> …`): every line gets the grey box, first and last carry
-  // the rounded corners. Lines replaced by a block widget (maths, code) are
-  // skipped: a line decoration inside a block replacement would overlap it.
+  // Comment blocks (`> …`) and academic callouts (`> [!NOTE]`, `> [!THEOREM]`, ...).
+  const calloutHeaderRe =
+    /^([ \t]*>[ \t]*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|THEOREM|LEMMA|PROOF|DEFINITION|EXAMPLE)\](?:[ \t]+(.+))?$/i;
+  const calloutTitles: Readonly<Record<string, string>> = {
+    note: 'Note',
+    tip: 'Tip',
+    important: 'Important',
+    warning: 'Warning',
+    caution: 'Caution',
+    theorem: 'Theorem',
+    lemma: 'Lemma',
+    proof: 'Proof',
+    definition: 'Definition',
+    example: 'Example',
+  };
   parsed.tree.iterate({
     enter(ref) {
       if (ref.name !== 'Blockquote') return undefined;
+      if (fmEnd > 0 && ref.to <= fmEnd) return false;
       const first = doc.lineAt(ref.from).number;
       const last = doc.lineAt(ref.to).number;
+      const firstLineText = doc.line(first).text;
+      const calloutMatch = calloutHeaderRe.exec(firstLineText);
+      const calloutType = calloutMatch?.[2]?.toLowerCase() ?? null;
       for (let n = first; n <= last; n += 1) {
         const line = doc.line(n);
         if (insideBlock(line.from)) continue;
         const classes = ['ink-comment'];
+        if (calloutType) classes.push('ink-callout', `ink-callout-${calloutType}`);
         if (n === first) classes.push('ink-comment-first');
         if (n === last) classes.push('ink-comment-last');
         decorations.push(Decoration.line({ class: classes.join(' ') }).range(line.from));
       }
+      if (calloutMatch && calloutType) {
+        const line = doc.line(first);
+        if (!onMarkerLine(line.from, line.to)) {
+          const title = (calloutMatch[3] ?? calloutTitles[calloutType] ?? calloutType).trim();
+          const start = line.from + (calloutMatch[1]?.length ?? 0);
+          if (start < line.to) {
+            decorations.push(
+              Decoration.replace({ widget: new CalloutHeaderWidget(calloutType, title) }).range(
+                start,
+                line.to
+              )
+            );
+          }
+        }
+      }
       return false;
     },
   });
+
+  // Prose inline cross-references (`\eqref{id}`) and footnote refs/defs (`[^id]`).
+  const hasEqs = Object.keys(parsed.equations).length > 0;
+  const hasFns = Object.keys(parsed.footnotes).length > 0;
+  if (hasEqs || hasFns) {
+    const refRe = /\\eqref\{([^}\s]+)\}|\[\^([^\]\s]+)\]/g;
+    for (const fn of Object.values(parsed.footnotes)) {
+      const line = doc.lineAt(Math.min(fn.from, doc.length));
+      if (!insideBlock(line.from) && !framedLines.has(line.number)) {
+        decorations.push(Decoration.line({ class: 'ink-footnote-def' }).range(line.from));
+      }
+    }
+    const startLine = fmEnd > 0 ? doc.lineAt(Math.min(fmEnd, doc.length)).number : 1;
+    for (let n = startLine; n <= doc.lines; n += 1) {
+      const line = doc.line(n);
+      if (insideBlock(line.from) || framedLines.has(n)) continue;
+      if (/^\[\^[^\]\s]+\]:/.test(line.text)) continue;
+      refRe.lastIndex = 0;
+      for (let match = refRe.exec(line.text); match; match = refRe.exec(line.text)) {
+        const from = line.from + match.index;
+        const to = from + match[0].length;
+        if (isRevealed(from, to)) continue;
+        if (match[1]) {
+          const eq = parsed.equations[match[1]];
+          if (eq) {
+            decorations.push(
+              Decoration.replace({ widget: new EqRefWidget(eq.number, eq.from) }).range(from, to)
+            );
+          }
+        } else if (match[2]) {
+          const fn = parsed.footnotes[match[2]];
+          if (fn) {
+            decorations.push(
+              Decoration.replace({ widget: new FootnoteRefWidget(fn.index, fn.text, fn.from) }).range(
+                from,
+                to
+              )
+            );
+          }
+        }
+      }
+    }
+  }
 
   // Hanging indent for list items.
   //

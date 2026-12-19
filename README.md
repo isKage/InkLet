@@ -4,61 +4,97 @@
 
 # InkLet（墨点）
 
-**面向学术写作的 Markdown 编辑器：公式照 LaTeX 写，文件仍是普通的 `.md`，写完直接导出 PDF**
+**面向学术写作的 Markdown 编辑器：公式照 LaTeX 写，文件仍是普通的 `.md`，写完直接导出 PDF / HTML / LaTeX / Word**
 
+[![Version](https://img.shields.io/badge/version-0.2.0-a8792f.svg)](docs/releases/v0.2.0.md)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db.svg)](https://tauri.app/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey.svg)](#下载)
-[![Release](https://img.shields.io/github/v/release/isKage/InkLet?display_name=tag&sort=semver)](https://github.com/isKage/InkLet/releases)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](https://github.com/isKage/InkLet/pulls)
 
 </div>
 
 InkLet 想解决的是 LaTeX 的排版能力与 Markdown 的写作成本之间的落差：写的时候看到的是排好版的样子，而不是一堆符号。文件就是普通的 `.md`，没有数据库，也不依赖专有格式。
 
-![编辑器](docs/screenshots/editor-light.png)
 
-## 功能
+## 学术排版与 Typora 写作体验
 
-**写作**
+Front Matter 属性卡片、`\label` / `\eqref` 公式自动编号与跳转、学术 Callout / 定理环境、GFM 脚注、零依赖内置 Mermaid 图表、可点击任务复选框、增强对齐表格与带复制按钮的高亮代码块，全部在本地实时渲染。
 
-- 实时渲染：光标离开标记就渲染成成品样式，回到标记上又变回源码
-- 两种视图：实时渲染（`⌘1`）或左右对照（`⌘2`）
-- 数学：行内公式 `$…$`，行间公式 `$$…$$` 或 `\[…\]`；在 `$$` 后按回车会自动补上闭合符，需要编号时写 `\tag{2.1}`
-- 代码块：输入三个反引号后按回车自动补全，`⌘⌥C` 选择语言，16 种语言高亮，导出 PDF 时保留
-- 表格：点单元格直接改，`⌘↵` 加一行
-- 注释：`> ` 开头的行渲染成灰色注释块，适合放旁注和推导提示
-- 链接：`[文字](网址)` 支持省略 `https://`；`[文字](note.md)` 打开工作区里的文件；`<id:xxx>` 做文内锚点，`[文字](#xxx)` 跳转（按住 `⌘` 点击）
-- 大纲按标题跳转，文件树按文件夹管理
+![学术排版与 0.2.0 新特性](docs/screenshots/features-v020.png)
 
-**文件**
+## 核心功能
 
-- 把文件夹或 Markdown 文件拖进窗口，就切换工作区
-- 右键文件：创建副本、复制（真实文件进系统剪贴板，可到 Finder / VS Code 粘贴）、复制文件路径、重命名、删除
-- 从 Finder 复制文件或文件夹，回窗口按 `⌘V`，递归粘贴到当前文件夹；同名自动编号，不覆盖
-- 图片和 PDF 可以直接在应用里预览
+### 写作与视图
 
-**界面**
+- **三种视图切换**：实时渲染（`⌘1`）、左右对照（`⌘2`）、全屏等宽源代码模式（`⌘3`），顶栏居中胶囊分段控制
+- **沉浸写作**：专注模式（`F8`）与打字机模式（`F9`），支持自动保存（1.5 秒防抖）与桌面端会话恢复
+- **查找、替换与全局搜索**：当前文档查找替换（`⌘F` / `⌘⌥F`）、跨文件全文搜索（`⌘⇧F`）、文件/标题快速打开（`⌘P`）
+- **LaTeX 学术数学套件**：
+  - 行内 `$…$` 与行间 `$$…$$` / `\[…\]`，回车自动补全闭合符
+  - 公式片段自动补全（`\alpha`、`\frac`、`\begin{aligned}` 及文档自定义宏）
+  - 行内公式实时预览气泡 + 行间公式下方预览卡
+  - `\label{eq:xxx}` 自动递增编号与 `\eqref{eq:xxx}` 点击跳转
+- **学术结构增强**：YAML Front Matter 属性卡片、Callout / 定理环境（`> [!NOTE]` / `TIP` / `IMPORTANT` / `WARNING` / `CAUTION` / `THEOREM` / `LEMMA` / `PROOF` / `DEFINITION` / `EXAMPLE`）、GFM 脚注（`[^1]`）、内置纯 SVG **Mermaid 图表**（flowchart / sequenceDiagram / pie）
+- **交互式任务与增强表格**：可点击复选框；表格支持 `Tab` / `Shift+Tab` 导航（末格自动加行）、`Enter` 下移、悬停浮动工具栏（对齐与增删行列）
+- **代码块与右键菜单**：16 种语言高亮、语言徽标与一键复制；编辑器右键菜单、智能开关式格式包裹、字数与文档统计浮层
 
-- 六套主题：浅色（学术）、暖纸（报刊）、蓝灰（极简）、深色（夜间）、水墨、等宽。差别不只在颜色：正文字体、标题样式与字号阶梯、列表符号、引文、代码框和表格都随主题变化
+### 文件、工作区与主题
 
-![六套主题](docs/screenshots/themes.png)
+- 拖拽文件夹或 Markdown 文件切换工作区，欢迎页记录最近打开的文件夹
+- **正文直接粘贴图片**：自动归档至 `assets/`（可在设置中自定义路径）并插入 Markdown 图片链接
+- **工作区文件监视**：外部增删文件自动刷新文件树；外部修改未脏文件自动热重载，脏文件提示冲突
+- 文件树筛选、大纲跟随高亮、标签页拖拽排序与右键菜单（关闭、关闭其他、关闭右侧、复制相对路径、在文件管理器中显示）
+- 内置终端、图片/PDF 预览、语法诊断点击跳行
+- 界面与快捷键提示自动适配 macOS（`⌘` / `⌥`）与 Windows（`Ctrl` / `Alt`），支持中 / 英双语切换
 
-- 界面按 macOS 的习惯重做：分段控件、推钮、圆角标签页、毛玻璃菜单与弹窗；设置改成了偏好设置窗口
-- 列表圆点紧贴文字，有序列表的数字与文字列对齐，任务列表是真正的勾选框；引用块带内边距和圆角，表格可圆角
-- 正文字号、行距、段间距、页边距、界面缩放都可以调
-- 界面语言：中文 / English
-- 内置终端：右上角入口，默认进入当前文件夹；`✕` 收起（进程保留），垃圾桶结束会话，可拖动上沿调整高度
+### 八套内置主题 + 自定义 CSS 主题
 
-**输出**
+不只是换色：正文字体、标题样式与下划线、首行缩进、列表圆点、引用块、代码框和表格样式均随主题变化；也可以打开主题目录放入 `.css` 覆写 `--ink-*` 变量。
 
-- 导出 PDF：先渲染成自包含 HTML，再调用本机的 Chrome 或 Edge 打印
-- 图片、公式、代码高亮都内联进 HTML；链接和文内锚点在 PDF 里同样可以点击
+![八套主题](docs/screenshots/themes.png)
+
+| 主题 | 类型 | 风格 |
+| --- | --- | --- |
+| 浅色 | 浅色 | 学术：衬线正文，二级标题下细线 |
+| 暖纸 | 浅色 | 报刊：居中双线标题，首行缩进，三线表 |
+| 蓝灰 | 浅色 | 极简：全无衬线，白底描边代码框 |
+| 水墨 | 浅色 | 宣纸：楷体标题，朱红圆点与勾选框，三线表 |
+| 等宽 | 浅色 | 打字机：全文等宽，方形圆点，虚线边框 |
+| **青苔** | 浅色 | 护眼：柔和森绿纸面与强调色，衬线正文配无衬线标题 |
+| 深色 | 深色 | 夜间：柔炭底色，琥珀金强调色 |
+| **暮蓝** | 深色 | 深邃：青蓝夜间底色，柔和蓝紫高亮 |
 
 <div align="center">
-<img src="docs/screenshots/editor-dark.png" width="49%" alt="深色主题" />
-<img src="docs/screenshots/settings.png" width="49%" alt="设置" />
+<img src="docs/screenshots/editor-dark.png" width="49%" alt="暮蓝主题与悬浮查找栏" />
+<img src="docs/screenshots/settings.png" width="49%" alt="偏好设置与八套主题预览" />
 </div>
+
+### 多格式导出（`⌘⇧E`）
+
+- **PDF**：可选学术打印 / 跟随当前主题、A4 / Letter、自动目录（TOC）与页码
+- **HTML**：单个自包含 `.html` 文件，内联公式、图片、Mermaid 图表与代码高亮
+- **LaTeX（`.tex`）**：纯前端转换生成可编译源码（中文自动启用 `ctex`）
+- **Word（`.docx`）**：探测本机 `pandoc` 一键导出
+
+## 常用快捷键
+
+| 操作 | 快捷键（macOS / Windows） |
+| --- | --- |
+| 保存 | `⌘S` / `Ctrl+S` |
+| 打开文件夹 / 快速打开 | `⌘O` / `⌘P`（`Ctrl+O` / `Ctrl+P`） |
+| 全局全文搜索 | `⌘⇧F` / `Ctrl+Shift+F` |
+| 查找 / 查找与替换 | `⌘F` / `⌘⌥F` |
+| 实时 / 对照 / 源代码模式 | `⌘1` / `⌘2` / `⌘3` |
+| 专注模式 / 打字机模式 | `F8` / `F9` |
+| 显示 / 隐藏侧栏 | `⌘⇧B` / `Ctrl+Shift+B` |
+| 切换浅色 / 深色 | `⌘⇧L` / `Ctrl+Shift+L` |
+| 标题 1–6 / 正文 | `⌘⌥1–6` / `⌘⌥0` |
+| 公式块 / 代码块 / 表格 | `⌘⇧M` / `⌘⌥C` / `⌘⌥T` |
+| 加粗 / 斜体 / 下划线 / 删除线 | `⌘B` / `⌘I` / `⌘U` / `⌘⇧X` |
+| 行内代码 / 超链接 / 图片 | ``⌘` `` / `⌘K` / `⌘⇧I` |
+| 导出配置弹窗 | `⌘⇧E` / `Ctrl+Shift+E` |
+| 设置 / 使用指南 | `⌘,` / `⌘⇧H` |
 
 ## 下载
 
@@ -66,89 +102,70 @@ InkLet 想解决的是 LaTeX 的排版能力与 Markdown 的写作成本之间�
 
 | 平台 | 文件 | 安装 |
 | --- | --- | --- |
-| macOS（Apple Silicon） | `InkLet_x.y.z_aarch64.dmg` | 打开后把 InkLet 拖进「应用程序」 |
-| Windows（64 位） | `InkLet_x.y.z_x64-setup.exe` | 双击安装，默认装进当前用户目录 |
+| macOS（Apple Silicon） | `InkLet_0.2.0_aarch64.dmg` | 打开后把 InkLet 拖进「应用程序」 |
+| Windows（64 位） | `InkLet_0.2.0_x64-setup.exe` | 双击安装，默认装进当前用户目录 |
 
-### 首次打开会被系统拦一下
-
-这个版本没有代码签名，两个平台都会提示：
-
-**macOS** 会提示「无法验证开发者」。在「应用程序」里按住 Control 点按 InkLet，选「打开」，再确认一次；或者执行：
-
-```bash
-xattr -dr com.apple.quarantine /Applications/InkLet.app
-```
-
-**Windows** 会弹 SmartScreen，点「更多信息 → 仍要运行」。
-
-装好之后，Finder 或资源管理器里右键 `.md` 文件可以看到「打开方式 → InkLet」。
+未签名版本首次打开提示时：
+- **macOS**：按住 Control 点按打开，或执行 `xattr -dr com.apple.quarantine /Applications/InkLet.app`
+- **Windows**：SmartScreen 点「更多信息 → 仍要运行」
 
 ## 从源码运行
 
-需要 macOS 或 Windows、Node 22.12 以上、pnpm，以及 Rust 工具链。Rust 可以装在仓库内（`.toolchains/`，不进 git），不动系统的 Rust：
+需要 macOS 或 Windows、Node 22.12 以上、pnpm，以及 Rust 工具链（可装在仓库内 `.toolchains/`，不影响系统环境）：
 
 ```bash
 bash scripts/packaging/install-rust.sh     # 首次；已有 rustup 可跳过
 pnpm install
-pnpm dev:tauri                             # 桌面窗口，带热更新
+pnpm dev:tauri                             # 启动桌面窗口（带热更新）
 ```
 
-只想看界面的话，桌面应用也能跑在浏览器里，此时没有文件系统访问，只有一个内存里的示例工作区：
+仅在浏览器中预览界面（内存示例工作区，无本地文件系统访问）：
 
 ```bash
-pnpm --filter @inklet/desktop dev          # http://localhost:5174/#demo
+pnpm --filter @inklet/desktop dev          # 打开 http://localhost:5174/#demo
 ```
 
-检查：
+检查与测试：
 
 ```bash
-pnpm check              # 类型、lint、单元测试、打包冒烟
-pnpm test:rust          # Rust 侧的命令测试
-pnpm ui:check           # 无头浏览器跑界面断言并截图
+pnpm check              # 类型检查、lint、单元测试、冒烟构建
+pnpm test:rust          # Rust 侧命令与文件监视测试
+pnpm ui:check           # 无头浏览器界面回归断言与截图
 ```
 
 ## 打包
 
 ```bash
-pnpm package:mac        # macOS：产出 .dmg
-pnpm package:win        # Windows：产出 NSIS 安装包 .exe（+ .msi）
+pnpm package:mac        # macOS：产出 .dmg 到 dist/
+pnpm package:win        # Windows：产出 NSIS 安装包 .exe（+ .msi）到 dist/
 ```
 
-安装包会被放进仓库根目录的 `dist/`（已在 `.gitignore` 里）。每次打包都会先清空 `dist/`，所以里面只可能是这一次编译的结果。
-
-这两个脚本只编译和复制文件，不会把应用装到本机，也不会打开它。Windows 包必须在 Windows 上构建，Tauri 不能从 macOS 交叉编译。
+每次打包前会清空根目录的 `dist/`。Windows 安装包需在 Windows 上构建。
 
 ## 目录结构
 
 ```
-apps/desktop              桌面应用（前端 + src-tauri/Rust 外壳）
-apps/playground           开发用的语法树 / 数学渲染调试页（pnpm dev）
-packages/academic-md-core Markdown 方言的解析、分析与 HTML 渲染
-packages/editor-ui        CodeMirror 实时渲染、widget、主题
+apps/desktop              桌面应用（前端 + src-tauri/Rust 外壳与文件监视）
+apps/playground           语法树与数学渲染调试页（pnpm dev）
+packages/academic-md-core Markdown 解析、Mermaid SVG、LaTeX 转换与 HTML 渲染
+packages/editor-ui        CodeMirror 实时渲染、数学补全、查找、专注/打字机、表格与主题
 packages/math-render      MathJax 包装（SVG，同步，离线）
-scripts/assets            应用图标源文件（mark.svg）与生成脚本
-scripts/packaging         打包（mac / win）与 Rust 工具链安装
-scripts/dev               启动桌面窗口
-scripts/test              Rust 测试、界面截图检查
-docs/releases             每个版本的发布说明
+scripts/                  图标、打包、开发启动与测试脚本
+docs/releases             版本发布说明
+docs/screenshots          界面与主题截图
 ```
-
-界面上所有固定文案在 `apps/desktop/src/i18n.ts`，中英文各一份。应用图标由 `scripts/assets/mark.svg` 生成，改完跑 `pnpm icon`。
 
 ## 已知限制
 
-- 只提供 Apple Silicon 的 macOS 包和 64 位 Windows 包，没有 Intel Mac 版本
-- 导出 PDF 依赖本机安装 Chrome 或 Edge
-- 没有文件监视：别的程序改了文件，保存时会提示冲突，需要手动重新载入
-- 每个窗口只能打开一个工作区（文件夹）
-- 内置终端使用系统 shell（macOS 为 `$SHELL`，Windows 为 `COMSPEC`），尚未在 Windows 上充分测试
+- 仅提供 Apple Silicon 的 macOS 包和 64 位 Windows 包
+- 导出 PDF 依赖本机安装 Chrome 或 Edge（可用环境变量 `INKLET_CHROME` 指定路径）
+- 导出 Word（`.docx`）依赖本机安装 `pandoc`
+- 每个窗口打开一个工作区文件夹
 
 ## 发布说明
 
-每个版本的说明放在 [docs/releases](docs/releases)。当前版本：[0.1.1](docs/releases/v0.1.1.md)。
+每个版本的说明放在 [docs/releases](docs/releases)。当前版本：[0.2.0](docs/releases/v0.2.0.md)。
 
 ## 许可证
 
-InkLet 以 [GNU General Public License v3.0](LICENSE) 发布。
-
-用到的第三方组件（Tauri、CodeMirror、MathJax、highlight.js、Lezer、xterm.js 等）许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+InkLet 以 [GNU General Public License v3.0](LICENSE) 发布，第三方组件许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -4,6 +4,9 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { academicLanguage } from './markdown.js';
 import { livePreview } from './live-preview.js';
 import { blockKeys } from './block-keys.js';
+import { focusModeExtension, typewriterModeExtension } from './focus-mode.js';
+import { mathAutocomplete } from './math-complete.js';
+import { searchExtension } from './search.js';
 import type { HighlightCode, ImageResolver, MathRender } from './widgets.js';
 
 export type EditorMode = 'live' | 'source';
@@ -25,6 +28,14 @@ export interface EditorOptions {
   readonly highlightCode?: HighlightCode;
   /** Follows a link clicked in the rendered document. */
   readonly onLink?: (target: string) => void;
+  /** Focus mode dims everything outside the active block. */
+  readonly focusMode?: boolean;
+  /** Typewriter mode keeps the active line vertically centred. */
+  readonly typewriterMode?: boolean;
+  /** Pure monospace source styling (used in full-screen Source Code mode). */
+  readonly sourceStyle?: boolean;
+  /** Called whenever the caret selection or document changes. */
+  readonly onSelectionChange?: (head: number, from: number, to: number) => void;
 }
 
 /** The subset `livePreview` needs; kept together so reconfiguration cannot drop options. */
@@ -55,7 +66,9 @@ const defaultKeys = defaultKeymap.filter((binding) => binding.key !== 'Mod-/');
 
 /** Lets the app switch between live and source rendering without recreating the view. */
 const modeCompartment = new Compartment();
-
+const focusModeCompartment = new Compartment();
+const typewriterModeCompartment = new Compartment();
+const sourceStyleCompartment = new Compartment();
 
 function extensions(options: EditorOptions): Extension[] {
   return [
@@ -67,9 +80,16 @@ function extensions(options: EditorOptions): Extension[] {
     blockKeys,
     keymap.of([...defaultKeys, ...historyKeymap, indentWithTab]),
     academicLanguage,
+    searchExtension(),
+    mathAutocomplete(),
     EditorView.lineWrapping,
     EditorState.readOnly.of(options.readOnly ?? false),
     EditorView.editable.of(!(options.readOnly ?? false)),
+    sourceStyleCompartment.of(
+      options.sourceStyle ? EditorView.editorAttributes.of({ class: 'ink-source-mode' }) : []
+    ),
+    focusModeCompartment.of(focusModeExtension(options.focusMode ?? false)),
+    typewriterModeCompartment.of(typewriterModeExtension(options.typewriterMode ?? false)),
     modeCompartment.of(
       (options.mode ?? 'live') === 'live'
         ? livePreview(liveOptions(options))
@@ -77,6 +97,10 @@ function extensions(options: EditorOptions): Extension[] {
     ),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) options.onChange?.(update.state.doc.toString());
+      if (update.selectionSet || update.docChanged) {
+        const main = update.state.selection.main;
+        options.onSelectionChange?.(main.head, main.from, main.to);
+      }
     }),
   ];
 }
@@ -134,5 +158,25 @@ export function setEditorMode(
 ): void {
   view.dispatch({
     effects: modeCompartment.reconfigure(mode === 'live' ? livePreview(liveOptions(options)) : []),
+  });
+}
+
+export function setFocusMode(view: EditorView, enabled: boolean): void {
+  view.dispatch({
+    effects: focusModeCompartment.reconfigure(focusModeExtension(enabled)),
+  });
+}
+
+export function setTypewriterMode(view: EditorView, enabled: boolean): void {
+  view.dispatch({
+    effects: typewriterModeCompartment.reconfigure(typewriterModeExtension(enabled)),
+  });
+}
+
+export function setSourceStyle(view: EditorView, enabled: boolean): void {
+  view.dispatch({
+    effects: sourceStyleCompartment.reconfigure(
+      enabled ? EditorView.editorAttributes.of({ class: 'ink-source-mode' }) : []
+    ),
   });
 }

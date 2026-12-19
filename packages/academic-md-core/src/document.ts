@@ -27,5 +27,8 @@ export function parseDocument(src: string, opts: ParseOptions = {}): ParsedDocum
     macros: analysis.macros,
     headings: analysis.headings,
     diagnostics: analysis.diagnostics,
+    frontMatter,
+    equations: analysis.equations,
+    footnotes: analysis.footnotes,
   };
 }

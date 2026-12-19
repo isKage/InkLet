@@ -38,4 +38,15 @@ describe('PDF export assembly', () => {
     expect(body).toContain('image-placeholder');
     expect(body).not.toContain('<img');
   });
+
+  it('supports paper size, page numbers and theme CSS overrides', () => {
+    const html = printDocument('paper.md', '<p>Hi</p>', {
+      paperSize: 'Letter',
+      pageNumbers: true,
+      themeCss: 'body { background: #faf3e4; }',
+    });
+    expect(html).toContain('size: Letter');
+    expect(html).toContain('counter(page)');
+    expect(html).toContain('background: #faf3e4');
+  });
 });
